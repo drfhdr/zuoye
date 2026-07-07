@@ -1,0 +1,34 @@
+{
+  "description": "Synthetic semantic redaction samples for person_name, address, and org. Unit tests stub provider responses; this file contains no real customer data.",
+  "positive": [
+    {
+      "id": "zh_plain_door_room",
+      "input_type": "text",
+      "text": "请联系周雨晴，地址上海市静安区江宁路218号1206室，单位青岚办公科技有限公司。",
+      "provider_hits": [
+        { "category": "person_name", "quote": "周雨晴" },
+        { "category": "address", "quote": "上海市静安区江宁路218号1206室" },
+        { "category": "org", "quote": "青岚办公科技有限公司" }
+      ]
+    },
+    {
+      "id": "zh_markdown_door_room",
+      "input_type": "markdown",
+      "text": "## 入职审批\n\n负责人：林嘉宁\n\n地址：广州市天河区林和西路89号A座1803室\n\n机构：华远人力服务有限公司\n",
+      "provider_hits": [
+        { "category": "person_name", "quote": "林嘉宁" },
+        { "category": "address", "quote": "广州市天河区林和西路89号A座1803室" },
+        { "category": "org", "quote": "华远人力服务有限公司" }
+      ]
+    }
+  ],
+  "negative": [
+    {
+      "id": "business_terms_without_semantic_pii",
+      "input_type": "text",
+      "text": "审批人角色、项目组代号和城市名上海单独出现时，不构成本轮语义脱敏命中。",
+      "provider_hits": [],
+      "protected_values": ["审批人", "项目组", "上海"]
+    }
+  ]
+}

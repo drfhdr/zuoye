@@ -52,7 +52,7 @@ API 在创建 job 前处理认证、10 MB 限制和 canonical create envelope �
 - `policy.enabled_categories`
 - `policy.custom_terms`
 
-Redact API 只接收 canonical policy，并允许调用方省略 policy 使用 ModeIO 默认策略。`enabled_categories` 固定控制 `email`、`phone`、`id_number` 和 `bank_card`；`custom_terms` 命中时输出类别为 `custom_term`。Adapter 或客户控制台的模板名不进入 API。
+Redact API 只接收 canonical policy，并允许调用方省略 policy 使用 ModeIO 默认策略。`enabled_categories` 控制七个内置类别：`email`、`phone`、`id_number`、`bank_card`、`person_name`、`address`、`org`；`custom_terms` 命中时输出类别为 `custom_term`。Adapter 或客户控制台的模板名不进入 API。
 
 不同来源命中同一片段时，合并成一个 `RedactionSpan`。重叠片段按最长范围处理，避免部分原文残留。
 

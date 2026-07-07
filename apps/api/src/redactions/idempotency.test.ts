@@ -15,7 +15,15 @@ const makeInput = (overrides: Partial<CreateInput> = {}): CreateInput => ({
   effectivePolicy: {
     source: "modeio_default",
     version: "modeio-default-pii-v1",
-    enabled_categories: ["email", "phone", "id_number", "bank_card"],
+    enabled_categories: [
+      "email",
+      "phone",
+      "id_number",
+      "bank_card",
+      "person_name",
+      "address",
+      "org"
+    ],
     custom_terms: []
   },
   requestMetadata: null,

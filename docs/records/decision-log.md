@@ -38,7 +38,7 @@ Redact 尽量保留原格式并完成不可逆脱敏，不提供映射表、恢�
 
 ## D009 - 脱敏策略输入
 
-Redact API 使用 canonical policy：`policy.enabled_categories` 固定控制 `email`、`phone`、`id_number`、`bank_card` 四类内置脱敏，`policy.custom_terms` 提供自定义词条；命中自定义词条时返回 `custom_term` 类别。请求可省略 policy，由 ModeIO 默认策略解析。模板名或 profile 名不进入 API。字段以 [redact-api.md](../contracts/redact-api.md) 和 ../../packages/contracts/openapi.yaml 为准。
+Redact API 使用 canonical policy：`policy.enabled_categories` 控制七类内置脱敏，`email`、`phone`、`id_number`、`bank_card` 走规则检测，`person_name`、`address`、`org` 走语义检测；`policy.custom_terms` 提供自定义词条，命中自定义词条时返回 `custom_term` 类别。请求可省略 policy，由 ModeIO 默认策略解析。模板名或 profile 名不进入 API。本条由 D038 调整，字段以 [redact-api.md](../contracts/redact-api.md) 和 ../../packages/contracts/openapi.yaml 为准。
 
 ## D010 - 策略使用体验分阶段
 

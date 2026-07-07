@@ -36,7 +36,15 @@ export const makeRedactionJobRow = (
   effectivePolicyJson: {
     source: "modeio_default",
     version: "modeio-default-pii-v1",
-    enabled_categories: ["email", "phone", "id_number", "bank_card"],
+    enabled_categories: [
+      "email",
+      "phone",
+      "id_number",
+      "bank_card",
+      "person_name",
+      "address",
+      "org"
+    ],
     custom_terms: []
   },
   requestMetadataJson: null,

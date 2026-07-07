@@ -91,6 +91,9 @@ paths:
                         - phone
                         - id_number
                         - bank_card
+                        - person_name
+                        - address
+                        - org
                       custom_terms_count: 0
         '400':
           $ref: '#/components/responses/ValidationFailed'
@@ -135,6 +138,9 @@ paths:
                         - phone
                         - id_number
                         - bank_card
+                        - person_name
+                        - address
+                        - org
                       custom_terms_count: 0
                     input_type: pdf
                     redaction_style: mask
@@ -179,6 +185,9 @@ paths:
                         - phone
                         - id_number
                         - bank_card
+                        - person_name
+                        - address
+                        - org
                       custom_terms_count: 0
                     error:
                       type: https://docs.modeio.com/errors/redaction-failed
@@ -543,6 +552,9 @@ components:
         - phone
         - id_number
         - bank_card
+        - person_name
+        - address
+        - org
     RedactionCategory:
       type: string
       enum:
@@ -550,6 +562,9 @@ components:
         - phone
         - id_number
         - bank_card
+        - person_name
+        - address
+        - org
         - custom_term
     RedactionPolicySummary:
       type: object

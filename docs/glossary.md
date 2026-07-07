@@ -40,7 +40,7 @@ _避免_：管理员角色、RBAC
 _避免_：订单
 
 **内置类别**：
-平台承诺检测的敏感信息种类，按含义定义、不绑定检测技术；集合由 [decision-log.md](./records/decision-log.md) 的 D009 锁定，变更走取代程序。
+平台承诺检测的敏感信息种类，按含义定义、不绑定检测技术；集合由 [decision-log.md](./records/decision-log.md) 的 D009 定义，并由 D038 扩展。
 _避免_：规则（规则与模型是检测机制，不是类别）
 
 **自定义词（custom terms）**：

@@ -38,19 +38,19 @@ Redact API 接收 canonical policy：明确类别和自定义词条。Adapter �
 
 API 层稳定支持：
 
-- 内置类别：`email`、`phone`、`id_number`、`bank_card`。
+- 内置类别：`email`、`phone`、`id_number`、`bank_card`、`person_name`、`address`、`org`。
 - 自定义词条：`custom_terms`。
-- 默认行为：省略 `policy` 时使用 ModeIO 默认策略；request policy 省略 `enabled_categories` 时四个内置类别全开，`custom_terms` 为空。
+- 默认行为：省略 `policy` 时使用 ModeIO 默认策略；request policy 省略 `enabled_categories` 时七个内置类别全开，`custom_terms` 为空。
 
 `custom_term` 是输出里的命中类别，表示自定义词条命中；它与 `enabled_categories` 的内置类别分开。
 
-内置类别集合将扩展至七类，新增 `person_name`、`address`、`org`（决定见 [decision-log.md](../records/decision-log.md) D038，机制见 [redact-engine.md](../designs/redact-engine.md)）；当前 API 枚举仍为四类，契约与文档随实现同步。
+内置类别集合已扩展至七类，新增 `person_name`、`address`、`org`；四个模式类别由规则检测，三个语义类别由供应商 LLM 抽取并经引文回贴定位。决定见 [decision-log.md](../records/decision-log.md) D038，机制见 [redact-engine.md](../designs/redact-engine.md)。
 
 Adapter / 客户控制台 UI 层可以提供这些模板：
 
 | 模板 | 展开后的策略 |
 |---|---|
-| Standard | 启用 `email`、`phone`、`id_number`、`bank_card`，可追加 `custom_terms`。 |
+| Standard | 启用七个内置类别，可追加 `custom_terms`。 |
 | Contact only | 启用 `email`、`phone`，可追加 `custom_terms`。 |
 | Custom | 用户自行勾选内置类别，并可追加 `custom_terms`。 |
 

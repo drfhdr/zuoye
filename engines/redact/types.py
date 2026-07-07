@@ -7,7 +7,16 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 
-BUILT_IN_CATEGORIES = ("email", "phone", "id_number", "bank_card")
+BUILT_IN_CATEGORIES = (
+    "email",
+    "phone",
+    "id_number",
+    "bank_card",
+    "person_name",
+    "address",
+    "org",
+)
+SEMANTIC_CATEGORIES = ("person_name", "address", "org")
 CUSTOM_TERM_CATEGORY = "custom_term"
 
 

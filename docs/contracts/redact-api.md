@@ -24,7 +24,7 @@ Idempotency-Key: <client-generated-key>
     "content_type": "text/plain"
   },
   "policy": {
-    "enabled_categories": ["email", "phone", "id_number", "bank_card"],
+    "enabled_categories": ["email", "phone", "id_number", "bank_card", "person_name", "address", "org"],
     "custom_terms": ["internal codename"]
   },
   "metadata": {
@@ -87,7 +87,7 @@ file: binary
 
 ```json
 {
-  "enabled_categories": ["email", "phone", "id_number", "bank_card"],
+  "enabled_categories": ["email", "phone", "id_number", "bank_card", "person_name", "address", "org"],
   "custom_terms": ["internal codename"]
 }
 ```
@@ -98,10 +98,13 @@ file: binary
 - `phone`
 - `id_number`
 - `bank_card`
+- `person_name`
+- `address`
+- `org`
 
-省略 `enabled_categories` 时，服务端默认启用上述四类。传空数组表示不启用内置类别，只使用 `custom_terms`。未知类别或重复类别返回 `400 VALIDATION_FAILED`。
+省略 `enabled_categories` 时，服务端默认启用上述七类。传空数组表示不启用内置类别，只使用 `custom_terms`。未知类别或重复类别返回 `400 VALIDATION_FAILED`。
 
-内置类别集合是已锁定决策（[decision-log.md](../records/decision-log.md) D009）。扩展集合需要追加取代 D009 的新决策条目；类别集合变化的完整同步范围见 [change-routing.md](../change-routing.md) 的「内置脱敏类别集合」行。
+内置类别集合由 [decision-log.md](../records/decision-log.md) D009 定义，并由 D038 扩展为七类；类别集合变化的完整同步范围见 [change-routing.md](../change-routing.md) 的「内置脱敏类别集合」行。
 
 `custom_terms` 是客户补充的自定义词条。它不替代内置类别；命中时，`detected_categories` 返回 `custom_term`。Public response 不回显 `custom_terms` 原文，只返回 `custom_terms_count`。
 
@@ -161,7 +164,7 @@ GET /v1/redactions/{job_id}
   "policy": {
     "source": "modeio_default",
     "version": "modeio-default-pii-v1",
-    "enabled_categories": ["email", "phone", "id_number", "bank_card"],
+    "enabled_categories": ["email", "phone", "id_number", "bank_card", "person_name", "address", "org"],
     "custom_terms_count": 0
   },
   "input_type": "pdf",
@@ -243,7 +246,7 @@ GET /v1/redactions/{job_id}
 
 当任务已经创建但处理失败时，`GET /v1/redactions/{job_id}` 可以返回 `200`，同时 job 状态为 `failed` 或 `unsupported`。job 内的 `error` 字段复用 API 的 Problem Details-compatible 错误形状。
 
-`detected_categories` 是字符串数组，取值为 `email`、`phone`、`id_number`、`bank_card` 或 `custom_term`。它表示本次输出实际命中的类别，不表示本次启用的全部类别。
+`detected_categories` 是字符串数组，取值为 `email`、`phone`、`id_number`、`bank_card`、`person_name`、`address`、`org` 或 `custom_term`。它表示本次输出实际命中的类别，不表示本次启用的全部类别。
 
 `redaction_count` 表示本次输出中完成脱敏处理的片段数量。它用于用户反馈、排查和测试，不作为精确隐私实体统计，也不作为计费公式的唯一依据。
 

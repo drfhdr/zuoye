@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from engines.redact.detectors.custom_terms import CustomTermsDetector, detect_custom_term_spans
+from engines.redact.detectors.llm import LLMDetector
 from engines.redact.detectors.rules import (
     RuleBasedDetector,
     detect_rule_spans,
@@ -13,7 +14,7 @@ from engines.redact.detectors.rules import (
 )
 from engines.redact.types import Detector, RedactionSpan, TextSegment
 
-DEFAULT_DETECTORS: tuple[Detector, ...] = (RuleBasedDetector(), CustomTermsDetector())
+DEFAULT_DETECTORS: tuple[Detector, ...] = (RuleBasedDetector(), LLMDetector(), CustomTermsDetector())
 
 
 def detect_spans(
@@ -31,6 +32,7 @@ def detect_spans(
 __all__ = [
     "CustomTermsDetector",
     "DEFAULT_DETECTORS",
+    "LLMDetector",
     "RuleBasedDetector",
     "detect_custom_term_spans",
     "detect_rule_spans",

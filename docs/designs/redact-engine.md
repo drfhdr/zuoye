@@ -49,7 +49,7 @@
 | `org`（扩展） | 企业、机构与组织名称 | 供应商 LLM 抽取 |
 | `custom_term` | 调用方自定义词条的命中标记 | 精确匹配 |
 
-现有四类恰好都是模式可判定的；三个语义类别的加入使集合覆盖中文文档中最常见的敏感实体。集合扩展的决定见 decision-log 的 D038；契约枚举、五个内部 schema、产品与设计文档的同步随语义类别实现卡执行 [change-routing.md](../change-routing.md)「内置脱敏类别集合」行的全量清单，执行时在 D009 标记「由 D038 调整」。
+现有四类恰好都是模式可判定的；三个语义类别的加入使集合覆盖中文文档中最常见的敏感实体。集合扩展的决定见 decision-log 的 D038；契约枚举、五个内部 schema、产品与设计文档已随语义类别实现卡按 [change-routing.md](../change-routing.md)「内置脱敏类别集合」行同步，D009 已标记由 D038 调整。
 
 ### 检测与合并
 
@@ -202,7 +202,7 @@ run_redaction(request)
 
 ## 接口影响
 
-- 语义类别实现前契约零变化；实现时 `enabled_categories` 枚举从四类扩展到七类，按「内置脱敏类别集合」行全量同步。
+- 当前契约的 `enabled_categories` 枚举已从四类扩展到七类，并按「内置脱敏类别集合」行同步 public OpenAPI、五个 internal schema、API 类型、engine 类型和文档。
 - v1 不引入模式分档，不新增置信度或位置输出字段。
 - v2 自定义指令需要 `policy.custom_instructions` 契约扩展与 `custom:` 前缀的类别命名空间，随对应实现卡先行设计契约；adapter 按 [adapter-contract.md](../contracts/adapter-contract.md) 输出规则透传。
 

@@ -32,6 +32,7 @@ fi
 
 api_base="${API_PUBLIC_BASE_URL:-http://localhost:8787}"
 dev_api_key="${MODEIO_DEV_API_KEY:-mk_test_localdev_devsecret000000000000000000000000}"
+RULE_ONLY_POLICY_JSON='{"enabled_categories":["email","phone","id_number","bank_card"]}'
 
 ./scripts/reset-dev-data
 
@@ -67,7 +68,7 @@ require_idempotency_key() {
 }
 
 json_text_payload() {
-  INPUT_TEXT="$1" CONTENT_TYPE="${2:-text/plain}" POLICY_JSON="${3:-}" SOURCE="${4:-demo}" python3 - <<'PY'
+  INPUT_TEXT="$1" CONTENT_TYPE="${2:-text/plain}" POLICY_JSON="${3:-$RULE_ONLY_POLICY_JSON}" SOURCE="${4:-demo}" python3 - <<'PY'
 import json
 import os
 
@@ -89,11 +90,11 @@ PY
 }
 
 file_request_payload() {
-  INPUT_TYPE_HINT="$1" SOURCE="${2:-demo}" python3 - <<'PY'
+  INPUT_TYPE_HINT="$1" SOURCE="${2:-demo}" POLICY_JSON="${3:-$RULE_ONLY_POLICY_JSON}" python3 - <<'PY'
 import json
 import os
 
-print(json.dumps({
+payload = {
     "input": {
         "kind": "file",
         "type_hint": os.environ["INPUT_TYPE_HINT"],
@@ -101,7 +102,11 @@ print(json.dumps({
     "metadata": {
         "source": os.environ["SOURCE"],
     },
-}, separators=(",", ":")))
+}
+policy = os.environ.get("POLICY_JSON")
+if policy:
+    payload["policy"] = json.loads(policy)
+print(json.dumps(payload, separators=(",", ":")))
 PY
 }
 

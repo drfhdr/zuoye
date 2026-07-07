@@ -24,7 +24,10 @@ const BUILT_IN_CATEGORIES = new Set([
   "email",
   "phone",
   "id_number",
-  "bank_card"
+  "bank_card",
+  "person_name",
+  "address",
+  "org"
 ]);
 
 const INPUT_TYPE_CONTENT_TYPES: Record<RedactionInputType, string> = {
@@ -208,7 +211,7 @@ const parsePolicy = (
         requestId,
         "policy.enabled_categories",
         "INVALID_ENUM",
-        "enabled_categories 只支持 email、phone、id_number 和 bank_card。"
+        "enabled_categories 只支持 email、phone、id_number、bank_card、person_name、address 和 org。"
       );
     }
     if (new Set(enabledCategories).size !== enabledCategories.length) {

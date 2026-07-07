@@ -18,7 +18,7 @@ git diff --check
 - 架构边界检查（`npm run check:boundaries`：worker 单写者、web 依赖方向）；
 - OpenAPI 结构校验、当前 paths/schema/`bearerAuth` 存在、`/v1` security 非空、JSON media type 必带 example 且与 schema 一致（`npm run lint:openapi`）；
 - TS 单元测试（`npm run test:node`：policy 解析、幂等指纹、presenter、下载 token、web 轻量语法高亮，以及 presenter/projection 输出对 OpenAPI 契约的响应形状测试）；
-- Python 单元测试（`npm run test:python`：engine 契约、文本管线、span 合并、规则检测器、输出验证、worker 纯函数、Dify adapter mocked ModeIO API 测试；manifest 验收套件启用 txt/markdown，DOCX/PDF/PPTX 断言 `unsupported`）；
+- Python 单元测试（`npm run test:python`：engine 契约、文本管线、span 合并、规则检测器、语义检测器、输出验证、worker 纯函数、Dify adapter mocked ModeIO API 测试；manifest 验收套件启用 txt/markdown，DOCX/PDF/PPTX 断言 `unsupported`）；
 - TypeScript typecheck；
 - Next.js web build；
 - Python compile、adapter AST import 白名单和 worker-engine wrapper 检查；
@@ -34,7 +34,7 @@ Redact 主链路共享验证命令：
 ./scripts/smoke
 ```
 
-它覆盖本地 Postgres、MinIO、`apps/api`、`workers/redact`、JSON text create、multipart `request` + `file` create、policy default/request summary、文本输出不含已知敏感值并含 mask token、custom_terms 与内置类别重叠时使用 `custom_term` token、DOCX/PDF/PPTX 提交后返回 `unsupported` 且不返回 `output_file`、轮询、Bearer 与签名 token 两种下载、篡改 token 拒绝、Redaction 必填幂等键、幂等 replay/conflict、同 key 不同 metadata 重放不冲突、维护循环的 expired 转换、usage-only settlement、未配置 charge policy 时的 empty ledger、客户控制台和内部管理后台 read API 可见性，以及 worker-engine wrapper。
+它覆盖本地 Postgres、MinIO、`apps/api`、`workers/redact`、JSON text create、multipart `request` + `file` create、显式规则类别 policy summary、文本输出不含已知敏感值并含 mask token、custom_terms 与内置类别重叠时使用 `custom_term` token、DOCX/PDF/PPTX 提交后返回 `unsupported` 且不返回 `output_file`、轮询、Bearer 与签名 token 两种下载、篡改 token 拒绝、Redaction 必填幂等键、幂等 replay/conflict、同 key 不同 metadata 重放不冲突、维护循环的 expired 转换、usage-only settlement、未配置 charge policy 时的 empty ledger、客户控制台和内部管理后台 read API 可见性，以及 worker-engine wrapper。smoke 不调用真实模型供应商；语义类别由单元测试 stub provider 覆盖。
 
 CI 的 smoke job 在每个 PR 和 main push 上运行同一脚本；smoke 只做链路验证，静态检查由 `npm run check` 单独承担。PR 触碰契约或代码而未同步映射文档时，CI 输出 warn-only 同步提醒（`scripts/check-sync-obligations.mjs`，不阻塞合并）。
 

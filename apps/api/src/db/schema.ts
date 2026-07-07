@@ -146,7 +146,10 @@ export type BuiltInRedactionCategory =
   | "email"
   | "phone"
   | "id_number"
-  | "bank_card";
+  | "bank_card"
+  | "person_name"
+  | "address"
+  | "org";
 
 export type RedactionPolicy = {
   enabled_categories?: BuiltInRedactionCategory[];

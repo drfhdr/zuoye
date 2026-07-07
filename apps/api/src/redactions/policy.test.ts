@@ -12,12 +12,15 @@ test("省略 policy 时解析 ModeIO 默认策略", () => {
     "email",
     "phone",
     "id_number",
-    "bank_card"
+    "bank_card",
+    "person_name",
+    "address",
+    "org"
   ]);
   assert.deepEqual(resolved.custom_terms, []);
 });
 
-test("request policy 省略 enabled_categories 时默认四类全开", () => {
+test("request policy 省略 enabled_categories 时默认七类全开", () => {
   const resolved = resolveRedactionPolicy({ custom_terms: ["Phoenix"] });
 
   assert.equal(resolved.source, "request");
@@ -25,7 +28,10 @@ test("request policy 省略 enabled_categories 时默认四类全开", () => {
     "email",
     "phone",
     "id_number",
-    "bank_card"
+    "bank_card",
+    "person_name",
+    "address",
+    "org"
   ]);
   assert.deepEqual(resolved.custom_terms, ["Phoenix"]);
 });

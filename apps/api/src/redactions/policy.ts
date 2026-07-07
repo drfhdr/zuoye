@@ -8,7 +8,10 @@ export const DEFAULT_REDACTION_CATEGORIES: BuiltInRedactionCategory[] = [
   "email",
   "phone",
   "id_number",
-  "bank_card"
+  "bank_card",
+  "person_name",
+  "address",
+  "org"
 ];
 
 export const REQUEST_POLICY_VERSION = "request-v1" as const;

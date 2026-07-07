@@ -41,7 +41,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "enum": ["email", "phone", "id_number", "bank_card", "custom_term"]
+        "enum": ["email", "phone", "id_number", "bank_card", "person_name", "address", "org", "custom_term"]
       }
     },
     "redaction_count": { "type": "integer", "minimum": 0 },

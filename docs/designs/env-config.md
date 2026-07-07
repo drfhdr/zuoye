@@ -63,7 +63,7 @@
 | `MODEL_PROVIDER_BASE_URL` | 模型供应商 API base URL | 否 | 模型接入 |
 | `MODEL_PROVIDER_API_KEY` | 模型供应商凭证 | 是 | 模型接入 |
 
-模型供应商配置由适配层读取。当前 Redact pass-through runtime 不调用模型供应商；接入真实脱敏时再选择供应商适配器。Redact runtime 状态见 [current-state.md](../current-state.md)。
+模型供应商配置由适配层读取。Redact 文本和 Markdown 任务启用 `person_name`、`address` 或 `org` 时调用模型供应商；未启用语义类别的任务不读取供应商凭证。Redact runtime 状态见 [current-state.md](../current-state.md)。
 
 worker 写入范围是 job 行，不写用量或账本；边界见 [invariants.md](../architecture/invariants.md) 和 [0004-worker-data-boundary.md](../records/decision-notes/0004-worker-data-boundary.md)。
 
