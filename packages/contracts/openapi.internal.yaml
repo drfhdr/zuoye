@@ -1,0 +1,858 @@
+openapi: 3.1.0
+info:
+  title: ModeIO Internal API
+  version: 0.1.0
+  summary: Current internal contract for the customer console and internal admin.
+  description: >
+    当前 internal OpenAPI 只记录 apps/web 调用 apps/api 的 /console/* 和 /admin/*
+    HTTP contract。它不是 public API，不包含支付、手动发放、审计日志或未挂载的后台能力。
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+tags:
+  - name: Console
+    description: 客户控制台内部接口。
+  - name: Admin
+    description: 内部管理后台接口。
+paths:
+  /console/overview:
+    get:
+      tags: [Console]
+      operationId: getConsoleOverview
+      responses:
+        '200':
+          description: 当前 account 概览。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleOverview'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/api-keys:
+    get:
+      tags: [Console]
+      operationId: listConsoleApiKeys
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 当前 account 的 API Key metadata 列表。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ConsoleApiKey'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      tags: [Console]
+      operationId: createConsoleApiKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: 创建后的 API Key metadata 和一次性 secret。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [api_key, secret]
+                properties:
+                  api_key:
+                    $ref: '#/components/schemas/ConsoleApiKey'
+                  secret:
+                    type: string
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/api-keys/{api_key_id}/disable:
+    post:
+      tags: [Console]
+      operationId: disableConsoleApiKey
+      parameters:
+        - $ref: '#/components/parameters/ApiKeyId'
+      responses:
+        '200':
+          description: 更新后的 API Key metadata。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleApiKey'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/redaction-jobs:
+    get:
+      tags: [Console]
+      operationId: listConsoleRedactionJobs
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/RedactionStatus'
+      responses:
+        '200':
+          description: 当前 account 的 Redaction job 列表。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/redaction-jobs/{job_id}:
+    get:
+      tags: [Console]
+      operationId: getConsoleRedactionJob
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: 当前 account 可见的 Redaction job detail。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleRedactionJobDetail'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/usage:
+    get:
+      tags: [Console]
+      operationId: listConsoleUsage
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SinceDate'
+        - $ref: '#/components/parameters/UntilDate'
+      responses:
+        '200':
+          description: 当前 account 的 usage records。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ConsoleUsageRecord'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/usage/summary:
+    get:
+      tags: [Console]
+      operationId: getConsoleUsageSummary
+      parameters:
+        - $ref: '#/components/parameters/UsageSummaryDays'
+        - $ref: '#/components/parameters/SinceDate'
+        - $ref: '#/components/parameters/UntilDate'
+      responses:
+        '200':
+          description: 当前 account 按 UTC 日界聚合的用量摘要；日期轴连续补零，长度恒等于 range.days。筛选范围最长 366 天，超出返回 INVALID_DATE_RANGE problem response。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleUsageSummary'
+              example:
+                range: { from: '2026-06-26', to: '2026-07-02', days: 7 }
+                days:
+                  - { date: '2026-06-26', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-06-27', jobs: 2, input_bytes: 4096 }
+                  - { date: '2026-06-28', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-06-29', jobs: 1, input_bytes: 39745 }
+                  - { date: '2026-06-30', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-07-01', jobs: 3, input_bytes: 156226 }
+                  - { date: '2026-07-02', jobs: 1, input_bytes: 93 }
+                totals: { jobs: 7, input_bytes: 200160 }
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/ledger:
+    get:
+      tags: [Console]
+      operationId: listConsoleLedger
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SinceDate'
+        - $ref: '#/components/parameters/UntilDate'
+      responses:
+        '200':
+          description: 当前 account 的 ledger entries。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ConsoleCreditLedgerEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /console/integrations/dify-redact:
+    get:
+      tags: [Console]
+      operationId: getConsoleDifyRedactIntegration
+      responses:
+        '200':
+          description: Dify Redact adapter 接入引导配置。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DifyRedactIntegration'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/overview:
+    get:
+      tags: [Admin]
+      operationId: getAdminOverview
+      responses:
+        '200':
+          description: 内部管理后台概览。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOverview'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/accounts:
+    get:
+      tags: [Admin]
+      operationId: listAdminAccounts
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account 列表。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminAccountSummary'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/accounts/{account_id}:
+    get:
+      tags: [Admin]
+      operationId: getAdminAccount
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Account detail。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountDetail'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/api-keys:
+    get:
+      tags: [Admin]
+      operationId: listAdminApiKeys
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/AccountIdQuery'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: API Key metadata 列表，包含 account 归属。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          unevaluatedProperties: false
+                          allOf:
+                            - $ref: '#/components/schemas/ConsoleApiKey'
+                            - $ref: '#/components/schemas/AdminAccountProjection'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/redaction-jobs:
+    get:
+      tags: [Admin]
+      operationId: listAdminRedactionJobs
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/AccountIdQuery'
+        - $ref: '#/components/parameters/ApiKeyIdQuery'
+        - $ref: '#/components/parameters/RedactionStatus'
+      responses:
+        '200':
+          description: Redaction job 列表，包含内部排查字段。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          unevaluatedProperties: false
+                          allOf:
+                            - $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+                            - $ref: '#/components/schemas/AdminAccountApiKeyProjection'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/redaction-jobs/{job_id}:
+    get:
+      tags: [Admin]
+      operationId: getAdminRedactionJob
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Redaction job detail，包含内部排查字段。
+          content:
+            application/json:
+              schema:
+                unevaluatedProperties: false
+                allOf:
+                  - $ref: '#/components/schemas/ConsoleRedactionJobDetail'
+                  - $ref: '#/components/schemas/AdminAccountApiKeyProjection'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/usage:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsage
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/AccountIdQuery'
+        - $ref: '#/components/parameters/ApiKeyIdQuery'
+        - $ref: '#/components/parameters/SinceDate'
+        - $ref: '#/components/parameters/UntilDate'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Usage records，包含内部排查字段。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          unevaluatedProperties: false
+                          allOf:
+                            - $ref: '#/components/schemas/ConsoleUsageRecord'
+                            - $ref: '#/components/schemas/AdminAccountApiKeyProjection'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/usage/summary:
+    get:
+      tags: [Admin]
+      operationId: getAdminUsageSummary
+      parameters:
+        - $ref: '#/components/parameters/UsageSummaryDays'
+      responses:
+        '200':
+          description: 全部 account 按 UTC 日界聚合的用量摘要；日期轴连续补零，长度恒等于 range.days。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleUsageSummary'
+              example:
+                range: { from: '2026-06-26', to: '2026-07-02', days: 7 }
+                days:
+                  - { date: '2026-06-26', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-06-27', jobs: 2, input_bytes: 4096 }
+                  - { date: '2026-06-28', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-06-29', jobs: 1, input_bytes: 39745 }
+                  - { date: '2026-06-30', jobs: 0, input_bytes: 0 }
+                  - { date: '2026-07-01', jobs: 3, input_bytes: 156226 }
+                  - { date: '2026-07-02', jobs: 1, input_bytes: 93 }
+                totals: { jobs: 7, input_bytes: 200160 }
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /admin/ledger:
+    get:
+      tags: [Admin]
+      operationId: listAdminLedger
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/AccountIdQuery'
+        - $ref: '#/components/parameters/SinceDate'
+        - $ref: '#/components/parameters/UntilDate'
+      responses:
+        '200':
+          description: Ledger entries，包含内部排查字段。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          unevaluatedProperties: false
+                          allOf:
+                            - $ref: '#/components/schemas/ConsoleCreditLedgerEntry'
+                            - $ref: '#/components/schemas/AdminAccountProjection'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: opaque cursor from the previous list response.
+      schema:
+        type: string
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+    UsageSummaryDays:
+      name: days
+      in: query
+      required: false
+      schema:
+        type: integer
+        enum: [7, 30]
+        default: 30
+    SinceDate:
+      name: since
+      in: query
+      required: false
+      description: UTC 起始日期（含当天），格式 YYYY-MM-DD。
+      schema:
+        type: string
+        format: date
+    UntilDate:
+      name: until
+      in: query
+      required: false
+      description: UTC 结束日期（含当天），格式 YYYY-MM-DD。
+      schema:
+        type: string
+        format: date
+    ApiKeyId:
+      name: api_key_id
+      in: path
+      required: true
+      schema:
+        type: string
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      schema:
+        type: string
+    AccountIdQuery:
+      name: account_id
+      in: query
+      required: false
+      schema:
+        type: string
+    ApiKeyIdQuery:
+      name: api_key_id
+      in: query
+      required: false
+      schema:
+        type: string
+    RedactionStatus:
+      name: status
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/RedactionStatus'
+  responses:
+    ProblemResponse:
+      description: Problem-shaped error response.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ListEnvelope:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: {}
+        next_cursor:
+          type: [string, 'null']
+          description: 下一页 opaque cursor；无下一页或该列表尚未支持分页时为 null。
+    ConsoleOverview:
+      type: object
+      additionalProperties: false
+      required: [account, balance, api_keys, redact, recent_jobs, recent_ledger_entries]
+      properties:
+        account:
+          type: object
+          additionalProperties: false
+          required: [account_id, status]
+          properties:
+            account_id: { type: string }
+            status: { type: string }
+        balance:
+          type: object
+          additionalProperties: false
+          required: [credits]
+          properties:
+            credits: { type: integer }
+        api_keys:
+          type: object
+          additionalProperties: false
+          required: [active_count, last_used_at]
+          properties:
+            active_count: { type: integer, minimum: 0 }
+            last_used_at: { type: [string, 'null'], format: date-time }
+        redact:
+          type: object
+          additionalProperties: false
+          required: [recent_job_count, failed_job_count]
+          properties:
+            recent_job_count: { type: integer, minimum: 0 }
+            failed_job_count: { type: integer, minimum: 0 }
+        recent_jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+        recent_ledger_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsoleCreditLedgerEntry'
+    AdminOverview:
+      type: object
+      additionalProperties: false
+      required: [accounts, redact, recent_jobs, recent_ledger_entries]
+      properties:
+        accounts:
+          type: object
+          additionalProperties: false
+          required: [total_count, active_count]
+          properties:
+            total_count: { type: integer, minimum: 0 }
+            active_count: { type: integer, minimum: 0 }
+        redact:
+          type: object
+          additionalProperties: false
+          required: [recent_job_count, failed_job_count]
+          properties:
+            recent_job_count: { type: integer, minimum: 0 }
+            failed_job_count: { type: integer, minimum: 0 }
+        recent_jobs:
+          type: array
+          items:
+            unevaluatedProperties: false
+            allOf:
+              - $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+              - $ref: '#/components/schemas/AdminAccountApiKeyProjection'
+        recent_ledger_entries:
+          type: array
+          items:
+            unevaluatedProperties: false
+            allOf:
+              - $ref: '#/components/schemas/ConsoleCreditLedgerEntry'
+              - $ref: '#/components/schemas/AdminAccountProjection'
+    ConsoleApiKey:
+      type: object
+      required: [api_key_id, name, key_prefix, status, created_at, last_used_at]
+      properties:
+        api_key_id: { type: string }
+        name: { type: string }
+        key_prefix: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+    ConsoleRedactionJobSummary:
+      type: object
+      required:
+        - job_id
+        - request_id
+        - status
+        - input_source
+        - input_type
+        - input_filename
+        - input_size_bytes
+        - redaction_count
+        - detected_categories
+        - created_at
+        - completed_at
+        - output_file
+      properties:
+        job_id: { type: string }
+        request_id: { type: string }
+        status:
+          $ref: '#/components/schemas/RedactionStatus'
+        input_source:
+          type: string
+          enum: [text, file]
+        input_type:
+          type: [string, 'null']
+          enum: [text, markdown, docx, pdf, pptx, null]
+        input_filename: { type: [string, 'null'] }
+        input_size_bytes: { type: integer, minimum: 0 }
+        redaction_count: { type: [integer, 'null'], minimum: 0 }
+        detected_categories:
+          type: array
+          items:
+            type: string
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        output_file:
+          anyOf:
+            - $ref: '#/components/schemas/OutputFile'
+            - type: 'null'
+    ConsoleRedactionJobDetail:
+      allOf:
+        - $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+        - type: object
+          required: [warnings, error, redaction_style]
+          properties:
+            warnings:
+              type: array
+              items:
+                $ref: '#/components/schemas/RedactionWarning'
+            error:
+              anyOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: 'null'
+            redaction_style:
+              type: string
+              enum: [mask]
+    ConsoleUsageRecord:
+      type: object
+      required:
+        - usage_record_id
+        - request_id
+        - job_id
+        - product
+        - operation
+        - input_type
+        - input_bytes
+        - page_count
+        - extracted_chars
+        - usage_unit_type
+        - usage_unit_count
+        - status
+        - created_at
+      properties:
+        usage_record_id: { type: string }
+        request_id: { type: string }
+        job_id: { type: [string, 'null'] }
+        product: { type: string, enum: [redact] }
+        operation: { type: string }
+        input_type:
+          type: [string, 'null']
+          enum: [text, markdown, docx, pdf, pptx, null]
+        input_bytes: { type: [integer, 'null'], minimum: 0 }
+        page_count: { type: [integer, 'null'], minimum: 0 }
+        extracted_chars: { type: [integer, 'null'], minimum: 0 }
+        usage_unit_type: { type: [string, 'null'] }
+        usage_unit_count: { type: [integer, 'null'], minimum: 0 }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+    ConsoleUsageSummaryDay:
+      type: object
+      additionalProperties: false
+      required: [date, jobs, input_bytes]
+      properties:
+        date: { type: string, format: date }
+        jobs: { type: integer, minimum: 0 }
+        input_bytes: { type: integer, minimum: 0 }
+    ConsoleUsageSummary:
+      type: object
+      additionalProperties: false
+      required: [range, days, totals]
+      properties:
+        range:
+          type: object
+          additionalProperties: false
+          required: [from, to, days]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            days: { type: integer, minimum: 1 }
+        days:
+          type: array
+          description: 连续 UTC 日期轴，长度恒等于 range.days，无数据的日期补零。
+          items:
+            $ref: '#/components/schemas/ConsoleUsageSummaryDay'
+        totals:
+          type: object
+          additionalProperties: false
+          required: [jobs, input_bytes]
+          properties:
+            jobs: { type: integer, minimum: 0 }
+            input_bytes: { type: integer, minimum: 0 }
+    ConsoleCreditLedgerEntry:
+      type: object
+      required:
+        - ledger_entry_id
+        - entry_type
+        - delta_credits
+        - balance_after
+        - source_type
+        - source_id
+        - reason
+        - created_at
+      properties:
+        ledger_entry_id: { type: string }
+        entry_type: { type: string }
+        delta_credits: { type: integer }
+        balance_after: { type: integer }
+        source_type: { type: string }
+        source_id: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    AdminAccountSummary:
+      type: object
+      additionalProperties: false
+      required: [account_id, tenant_id, owner_user_id, status, credit_balance, created_at]
+      properties:
+        account_id: { type: string }
+        tenant_id: { type: string }
+        owner_user_id: { type: string }
+        status: { type: string }
+        credit_balance: { type: integer }
+        created_at: { type: string, format: date-time }
+    AdminAccountDetail:
+      type: object
+      additionalProperties: false
+      required: [account, api_keys, recent_jobs, recent_ledger_entries]
+      properties:
+        account:
+          $ref: '#/components/schemas/AdminAccountSummary'
+        api_keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsoleApiKey'
+        recent_jobs:
+          type: array
+          items:
+            unevaluatedProperties: false
+            allOf:
+              - $ref: '#/components/schemas/ConsoleRedactionJobSummary'
+              - $ref: '#/components/schemas/AdminAccountApiKeyProjection'
+        recent_ledger_entries:
+          type: array
+          items:
+            unevaluatedProperties: false
+            allOf:
+              - $ref: '#/components/schemas/ConsoleCreditLedgerEntry'
+              - $ref: '#/components/schemas/AdminAccountProjection'
+    AdminAccountProjection:
+      type: object
+      required: [account_id]
+      properties:
+        account_id: { type: string }
+    AdminAccountApiKeyProjection:
+      type: object
+      required: [account_id, api_key_id]
+      properties:
+        account_id: { type: string }
+        api_key_id: { type: string }
+    DifyRedactIntegration:
+      type: object
+      additionalProperties: false
+      required: [provider_display_name, plugin_namespace, tools, api_base_url, api_key_help]
+      properties:
+        provider_display_name: { type: string }
+        plugin_namespace: { type: string }
+        tools:
+          type: array
+          items:
+            type: string
+        api_base_url: { type: string }
+        api_key_help: { type: string }
+    OutputFile:
+      type: object
+      additionalProperties: false
+      required: [filename, mime_type, size_bytes, expires_at, download_url]
+      properties:
+        filename: { type: string }
+        mime_type: { type: [string, 'null'] }
+        size_bytes: { type: [integer, 'null'], minimum: 0 }
+        expires_at: { type: [string, 'null'], format: date-time }
+        download_url: { type: string }
+    RedactionWarning:
+      type: object
+      additionalProperties: false
+      required: [code, message, severity]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        severity: { type: string }
+    Problem:
+      type: object
+      additionalProperties: true
+      required: [type, title, status, detail, code, request_id, retryable]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, minimum: 100, maximum: 599 }
+        detail: { type: string }
+        code: { type: string }
+        request_id: { type: string }
+        retryable: { type: boolean }
+    RedactionStatus:
+      type: string
+      enum: [queued, processing, completed, failed, unsupported, expired]

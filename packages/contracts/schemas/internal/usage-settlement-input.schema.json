@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.modeio.local/internal/usage-settlement-input.schema.json",
+  "title": "UsageSettlementInput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "job_id",
+    "request_id",
+    "account_id",
+    "tenant_id",
+    "api_key_id",
+    "product",
+    "operation",
+    "status",
+    "created_at"
+  ],
+  "properties": {
+    "job_id": { "type": "string" },
+    "request_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "tenant_id": { "type": "string" },
+    "api_key_id": { "type": "string" },
+    "product": { "type": "string", "enum": ["redact"] },
+    "operation": { "type": "string", "enum": ["redaction"] },
+    "input_type": { "type": ["string", "null"], "enum": ["text", "markdown", "docx", "pdf", "pptx", null] },
+    "input_bytes": { "type": ["integer", "null"], "minimum": 0 },
+    "page_count": { "type": ["integer", "null"], "minimum": 0 },
+    "extracted_chars": { "type": ["integer", "null"], "minimum": 0 },
+    "detected_categories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["email", "phone", "id_number", "bank_card", "custom_term"]
+      }
+    },
+    "redaction_count": { "type": ["integer", "null"], "minimum": 0 },
+    "status": { "type": "string", "enum": ["completed", "failed", "unsupported", "expired"] },
+    "error_code": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "completed_at": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

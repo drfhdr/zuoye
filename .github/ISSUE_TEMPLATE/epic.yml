@@ -1,0 +1,25 @@
+name: Epic
+description: 建一个开发方向，任务卡以 sub-issue 挂载
+labels: ["epic"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      placeholder: 引擎从 pass-through 变为真实脱敏：内置类别可识别、可 mask，通过 manifest 验收套件。
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: 非目标
+      placeholder: 不做自定义类别训练；不做输出人工复核界面。
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: 相关文档
+      placeholder: docs/designs/redact-document-pipeline.md、docs/product/redact.md
+    validations:
+      required: false

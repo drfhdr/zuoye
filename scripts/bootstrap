@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Missing required command: $1" >&2
+    exit 1
+  fi
+}
+
+require_command docker
+require_command npm
+
+# 支持区间 [3.12, 3.14)：依赖链 dify_plugin 钉住的 tiktoken 版本没有
+# Python 3.14 的预编译包，源码编译需要 Rust。区间调整时同步
+# docs/delivery/local-dev.md 的版本口径。
+python_in_range() {
+  "$1" -c 'import sys; sys.exit(0 if (3, 12) <= sys.version_info < (3, 14) else 1)' 2>/dev/null
+}
+
+PYTHON_BIN=""
+if [ -d .venv ]; then
+  if python_in_range ./.venv/bin/python; then
+    PYTHON_BIN="./.venv/bin/python"
+  else
+    echo "Existing .venv uses $(./.venv/bin/python --version 2>/dev/null || echo 'an unknown Python'), outside the supported range (3.12-3.13)." >&2
+    echo "Fix: rm -rf .venv && ./scripts/bootstrap" >&2
+    exit 1
+  fi
+else
+  for candidate in python3.12 python3.13 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && python_in_range "$candidate"; then
+      PYTHON_BIN="$candidate"
+      break
+    fi
+  done
+fi
+
+if [ -z "$PYTHON_BIN" ]; then
+  echo "Python 3.12 or 3.13 is required; found $(python3 --version 2>/dev/null || echo 'no python3')." >&2
+  echo "Reason: dify_plugin pins a tiktoken version without Python 3.14 wheels (source build needs Rust)." >&2
+  echo "Fix: install python3.12 (e.g. brew install python@3.12), then rerun ./scripts/bootstrap." >&2
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is installed but the Docker daemon is not running." >&2
+  echo "Start Docker Desktop, then rerun ./scripts/bootstrap." >&2
+  exit 1
+fi
+
+if [ ! -f .env ]; then
+  cp .env.example .env
+  echo "Created .env from .env.example"
+else
+  echo ".env already exists; leaving it unchanged"
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+npm install
+
+if [ ! -d .venv ]; then
+  "$PYTHON_BIN" -m venv .venv
+fi
+
+./.venv/bin/python -m pip install --upgrade pip
+./.venv/bin/python -m pip install -r requirements.txt
+
+docker compose up -d postgres minio
+docker compose run --rm minio-init
+
+./scripts/reset-dev-data
+npm run check
+
+cat <<'MSG'
+
+Bootstrap complete.
+
+Next commands:
+  ./scripts/dev
+  npm run web:dev
+  ./scripts/smoke
+
+Current local setup starts dependencies and checks contracts.
+The current Redact baseline now adds the API, Redact worker, resettable schema, seed data,
+and a text/document pass-through smoke path. The web shell runs with npm run web:dev.
+Dify adapter packaging/runtime arrives later.
+MSG

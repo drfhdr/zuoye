@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.modeio.local/internal/redaction-engine-result.schema.json",
+  "title": "RedactionEngineResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "output_metadata",
+    "detected_categories",
+    "redaction_count",
+    "warnings",
+    "error",
+    "provider_trace"
+  ],
+  "properties": {
+    "status": { "type": "string", "enum": ["completed", "failed", "unsupported"] },
+    "output_metadata": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["mime_type", "page_count", "extracted_chars"],
+      "properties": {
+        "mime_type": { "type": ["string", "null"] },
+        "page_count": { "type": ["integer", "null"], "minimum": 0 },
+        "extracted_chars": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "detected_categories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["email", "phone", "id_number", "bank_card", "custom_term"]
+      }
+    },
+    "redaction_count": { "type": "integer", "minimum": 0 },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "severity"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" },
+          "severity": { "type": "string" }
+        }
+      }
+    },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "required": ["type", "title", "status", "detail", "code", "request_id", "retryable"],
+      "properties": {
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "detail": { "type": "string" },
+        "code": { "type": "string" },
+        "request_id": { "type": "string" },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "provider_trace": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "completed" } } },
+      "then": {
+        "properties": {
+          "output_metadata": { "type": "object" },
+          "error": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["failed", "unsupported"] } } },
+      "then": {
+        "properties": {
+          "output_metadata": { "type": "null" },
+          "error": { "type": "object" }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+identity:
+  name: redact_file
+  author: modeio
+  label:
+    en_US: Redact File
+    zh_Hans: 文件脱敏
+description:
+  human:
+    en_US: Redact one uploaded file through ModeIO.
+    zh_Hans: 通过 ModeIO 脱敏一个上传文件。
+  llm: Redact one uploaded file through the ModeIO Redaction API.
+parameters:
+  - name: file
+    type: file
+    required: true
+    label:
+      en_US: File
+      zh_Hans: 文件
+    human_description:
+      en_US: File to redact.
+      zh_Hans: 需要脱敏的文件。
+    llm_description: File to redact.
+    form: llm
+extra:
+  python:
+    source: tools/redact_file.py

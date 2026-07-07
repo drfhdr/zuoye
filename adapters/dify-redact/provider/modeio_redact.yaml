@@ -1,0 +1,41 @@
+identity:
+  author: modeio
+  name: modeio_redact
+  label:
+    en_US: ModeIO Redact
+    zh_Hans: ModeIO Redact
+  description:
+    en_US: Redact text and files through the ModeIO Redaction API.
+    zh_Hans: 通过 ModeIO Redaction API 脱敏文本和文件。
+  icon: icon.svg
+credentials_for_provider:
+  base_url:
+    type: text-input
+    required: true
+    label:
+      en_US: API Base URL
+      zh_Hans: API 地址
+    placeholder:
+      en_US: https://api.modeio.example
+      zh_Hans: https://api.modeio.example
+    help:
+      en_US: Base URL of the ModeIO API service.
+      zh_Hans: ModeIO API 服务地址。
+  api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: API Key
+      zh_Hans: API Key
+    placeholder:
+      en_US: mk_live_xxx
+      zh_Hans: mk_live_xxx
+    help:
+      en_US: ModeIO API Key used as the Bearer token.
+      zh_Hans: 用作 Bearer token 的 ModeIO API Key。
+tools:
+  - tools/redact_text.yaml
+  - tools/redact_file.yaml
+extra:
+  python:
+    source: provider/modeio_redact.py

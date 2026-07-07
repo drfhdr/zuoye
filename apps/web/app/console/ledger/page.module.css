@@ -1,0 +1,18 @@
+.balanceRow {
+  display: grid;
+  grid-template-columns: minmax(min(100%, 280px), 360px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: end;
+}
+
+.note {
+  color: var(--color-text-muted);
+  padding-bottom: var(--space-2);
+}
+
+/* --breakpoint-shell-narrow: 1024px */
+@media (max-width: 1024px) {
+  .balanceRow {
+    grid-template-columns: 1fr;
+  }
+}

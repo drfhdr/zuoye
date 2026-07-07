@@ -1,0 +1,777 @@
+openapi: 3.1.0
+info:
+  title: ModeIO API Platform API
+  version: 0.1.0
+  summary: Current public contract for the ModeIO Redaction Job API.
+  description: >
+    当前 public OpenAPI 只包含 Redaction Job API、Bearer API Key 认证和统一错误形状。
+    Console、Admin、支付、额度账本、usage settlement、worker queue payload、数据库表结构、
+    模型供应商接口和 runtime 选择不属于 public OpenAPI。
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+tags:
+  - name: Redaction
+    description: 文本和文档脱敏任务。
+security:
+  - bearerAuth: []
+paths:
+  /v1/redactions:
+    post:
+      tags:
+        - Redaction
+      operationId: createRedaction
+      summary: 创建 Redaction 脱敏任务。
+      description: >
+        创建一个异步 Redaction job。JSON 请求只支持文本输入；multipart 请求必须使用
+        request(JSON) + file(binary)。policy 可省略，省略时由 ModeIO 解析默认策略。
+        创建成功返回 202 Accepted，不提供同步完成分支。
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedactionCreateJsonRequest'
+            examples:
+              textCreate:
+                value:
+                  input:
+                    kind: text
+                    text: Please redact ada@example.com before sharing.
+                    content_type: text/plain
+                  policy:
+                    enabled_categories:
+                      - email
+                      - phone
+                    custom_terms:
+                      - internal codename
+                  metadata:
+                    external_id: customer-job-123
+                    source: sdk
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RedactionCreateMultipartRequest'
+            encoding:
+              request:
+                contentType: application/json
+              file:
+                contentType: text/plain, text/markdown, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf, application/vnd.openxmlformats-officedocument.presentationml.presentation
+      responses:
+        '202':
+          description: 脱敏任务已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactionCreateResponse'
+              examples:
+                requestPolicy:
+                  value:
+                    job_id: redact_job_123
+                    request_id: req_123
+                    status: queued
+                    retry_after_seconds: 2
+                    policy:
+                      source: request
+                      version: request-v1
+                      enabled_categories:
+                        - email
+                        - phone
+                      custom_terms_count: 1
+                defaultPolicy:
+                  value:
+                    job_id: redact_job_124
+                    request_id: req_124
+                    status: queued
+                    retry_after_seconds: 2
+                    policy:
+                      source: modeio_default
+                      version: modeio-default-pii-v1
+                      enabled_categories:
+                        - email
+                        - phone
+                        - id_number
+                        - bank_card
+                      custom_terms_count: 0
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedFile'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/redactions/{job_id}:
+    get:
+      tags:
+        - Redaction
+      operationId: getRedaction
+      summary: 查询 Redaction 脱敏任务。
+      description: 返回统一的 RedactionJob 对象。客户端按 status 判断是否继续轮询、下载文件或展示错误。
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: 脱敏任务状态。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactionJob'
+              examples:
+                processing:
+                  value:
+                    job_id: redact_job_123
+                    request_id: req_123
+                    status: processing
+                    created_at: '2026-06-23T12:00:00Z'
+                    policy:
+                      source: modeio_default
+                      version: modeio-default-pii-v1
+                      enabled_categories:
+                        - email
+                        - phone
+                        - id_number
+                        - bank_card
+                      custom_terms_count: 0
+                    input_type: pdf
+                    redaction_style: mask
+                    retry_after_seconds: 2
+                completed:
+                  value:
+                    job_id: redact_job_123
+                    request_id: req_123
+                    status: completed
+                    created_at: '2026-06-23T12:00:00Z'
+                    policy:
+                      source: request
+                      version: request-v1
+                      enabled_categories:
+                        - email
+                        - phone
+                      custom_terms_count: 1
+                    input_type: pdf
+                    redaction_style: mask
+                    detected_categories:
+                      - email
+                      - phone
+                    redaction_count: 8
+                    warnings: []
+                    output_file:
+                      filename: contract.redacted.pdf
+                      mime_type: application/pdf
+                      size_bytes: 245000
+                      expires_at: '2026-06-24T12:00:00Z'
+                      download_url: https://api.modeio.example/v1/redactions/redact_job_123/download?token=signed-download-token
+                failed:
+                  value:
+                    job_id: redact_job_123
+                    request_id: req_123
+                    status: failed
+                    created_at: '2026-06-23T12:00:00Z'
+                    policy:
+                      source: modeio_default
+                      version: modeio-default-pii-v1
+                      enabled_categories:
+                        - email
+                        - phone
+                        - id_number
+                        - bank_card
+                      custom_terms_count: 0
+                    error:
+                      type: https://docs.modeio.com/errors/redaction-failed
+                      title: Redaction failed
+                      status: 500
+                      detail: 文档处理失败。
+                      code: REDACTION_FAILED
+                      request_id: req_123
+                      retryable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/redactions/{job_id}/download:
+    get:
+      tags:
+        - Redaction
+      operationId: downloadRedaction
+      summary: 下载脱敏后文件。
+      description: >
+        当任务 completed 且输出未过期时，返回脱敏后文件。凭证二选一：
+        Authorization Bearer API Key，或 output_file.download_url 自带的签名 token
+        query 参数。token 有效期与 output_file.expires_at 一致。
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/DownloadToken'
+      responses:
+        '200':
+          description: 脱敏后文件内容。
+          headers:
+            Content-Disposition:
+              description: >
+                attachment 下载文件名。响应同时包含 ASCII fallback filename
+                和 RFC 5987 UTF-8 编码 filename*，客户端应优先使用 filename*。
+              schema:
+                type: string
+                example: "attachment; filename=\"redacted-output.docx\"; filename*=UTF-8''%E5%90%88%E5%90%8C.redacted.docx"
+          content:
+            text/plain:
+              schema:
+                type: string
+            text/markdown:
+              schema:
+                type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/JobNotReady'
+        '410':
+          $ref: '#/components/responses/OutputExpired'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: ModeIO API Key。
+  parameters:
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: redact_job_123
+    DownloadToken:
+      name: token
+      in: query
+      required: false
+      description: >
+        签名下载 token，output_file.download_url 自带。携带合法 token 时不需要
+        Authorization header；token 由服务端密钥对 job_id 和输出过期时间签名。
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        必填幂等键。客户端为每次逻辑 create 操作生成，并在同一次网络重试中复用。
+        服务端按 account、api_key、method、path 和 key 做 24 小时幂等窗口。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 255
+      example: 7f3f9959-9f2b-46a2-a82b-d5b8c9a9a5f4
+  responses:
+    ValidationFailed:
+      description: 请求字段不合法。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            validationFailed:
+              value:
+                type: https://docs.modeio.com/errors/validation-failed
+                title: Validation failed
+                status: 400
+                detail: input 是必填对象。
+                code: VALIDATION_FAILED
+                request_id: req_455
+                retryable: false
+                details:
+                  - field: input
+                    code: REQUIRED
+                    message: input 是必填对象。
+    Unauthorized:
+      description: API Key 缺失或无效。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unauthorized:
+              value:
+                type: https://docs.modeio.com/errors/unauthorized
+                title: Unauthorized
+                status: 401
+                detail: API Key 缺失或无效。
+                code: UNAUTHORIZED
+                request_id: req_401
+                retryable: false
+    PayloadTooLarge:
+      description: 输入超过当前 10 MB 限制。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            payloadTooLarge:
+              value:
+                type: https://docs.modeio.com/errors/payload-too-large
+                title: Payload too large
+                status: 413
+                detail: 单个输入不能超过 10 MB。
+                code: PAYLOAD_TOO_LARGE
+                request_id: req_456
+                retryable: false
+    UnsupportedFile:
+      description: 文件类型不在当前输入范围内。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unsupportedFile:
+              value:
+                type: https://docs.modeio.com/errors/unsupported-file
+                title: Unsupported file
+                status: 415
+                detail: 文件类型不在当前 Redaction 输入范围内。
+                code: UNSUPPORTED_FILE
+                request_id: req_415
+                retryable: false
+    IdempotencyKeyReused:
+      description: 相同 Idempotency-Key 被用于不同创建请求。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            conflict:
+              value:
+                type: https://docs.modeio.com/errors/idempotency-key-reused
+                title: Idempotency key reused
+                status: 409
+                detail: 该 Idempotency-Key 已用于不同的 Redaction 创建请求。
+                code: IDEMPOTENCY_KEY_REUSED
+                request_id: req_409
+                retryable: false
+    NotFound:
+      description: Job 不存在或不属于当前 API Key。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            notFound:
+              value:
+                type: https://docs.modeio.com/errors/not-found
+                title: Not found
+                status: 404
+                detail: Redact job 不存在。
+                code: NOT_FOUND
+                request_id: req_404
+                retryable: false
+    JobNotReady:
+      description: Job 尚未完成，不能下载。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            jobNotReady:
+              value:
+                type: https://docs.modeio.com/errors/job-not-ready
+                title: Job not ready
+                status: 409
+                detail: Redact job 未完成。
+                code: JOB_NOT_READY
+                request_id: req_409
+                retryable: true
+    OutputExpired:
+      description: 输出文件已过期。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            outputExpired:
+              value:
+                type: https://docs.modeio.com/errors/output-expired
+                title: Output expired
+                status: 410
+                detail: 脱敏后文件已过期。
+                code: OUTPUT_EXPIRED
+                request_id: req_410
+                retryable: false
+    UnexpectedError:
+      description: 未预期错误。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unexpectedError:
+              value:
+                type: https://docs.modeio.com/errors/internal-error
+                title: Internal error
+                status: 500
+                detail: 服务内部错误。
+                code: INTERNAL_ERROR
+                request_id: req_500
+                retryable: true
+  schemas:
+    RedactionCreateJsonRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - input
+      properties:
+        input:
+          $ref: '#/components/schemas/RedactionTextInput'
+        policy:
+          $ref: '#/components/schemas/RedactionPolicy'
+        metadata:
+          $ref: '#/components/schemas/RedactionRequestMetadata'
+    RedactionCreateMultipartRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - request
+        - file
+      properties:
+        request:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/RedactionCreateFileRequest'
+          description: RedactionCreateFileRequest JSON 字符串。
+        file:
+          type: string
+          format: binary
+    RedactionCreateFileRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - input
+      properties:
+        input:
+          $ref: '#/components/schemas/RedactionFileInput'
+        policy:
+          $ref: '#/components/schemas/RedactionPolicy'
+        metadata:
+          $ref: '#/components/schemas/RedactionRequestMetadata'
+    RedactionTextInput:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - text
+      properties:
+        kind:
+          type: string
+          const: text
+        text:
+          type: string
+          minLength: 1
+          description: 大小限制按 UTF-8 字节数执行，超限返回 PAYLOAD_TOO_LARGE。
+        content_type:
+          type: string
+          enum:
+            - text/plain
+            - text/markdown
+          default: text/plain
+    RedactionFileInput:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: file
+        type_hint:
+          $ref: '#/components/schemas/InputType'
+    RedactionPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/BuiltInRedactionCategory'
+          uniqueItems: true
+          description: 省略时启用默认内置类别；空数组表示只使用 custom_terms。
+        custom_terms:
+          type: array
+          items:
+            type: string
+          description: 客户补充的自定义词条。命中后 detected_categories 返回 custom_term；public response 不回显词条。
+    RedactionRequestMetadata:
+      type: object
+      additionalProperties: false
+      properties:
+        external_id:
+          type: string
+          maxLength: 255
+        source:
+          type: string
+          maxLength: 255
+      description: 可选审计和追踪信息；不决定 policy、engine、billing 或路由。
+    BuiltInRedactionCategory:
+      type: string
+      enum:
+        - email
+        - phone
+        - id_number
+        - bank_card
+    RedactionCategory:
+      type: string
+      enum:
+        - email
+        - phone
+        - id_number
+        - bank_card
+        - custom_term
+    RedactionPolicySummary:
+      type: object
+      additionalProperties: false
+      required:
+        - source
+        - version
+        - enabled_categories
+        - custom_terms_count
+      properties:
+        source:
+          type: string
+          enum:
+            - request
+            - modeio_default
+        version:
+          type: string
+          enum:
+            - request-v1
+            - modeio-default-pii-v1
+        enabled_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/BuiltInRedactionCategory'
+        custom_terms_count:
+          type: integer
+          minimum: 0
+    RedactionCreateResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - job_id
+        - request_id
+        - status
+        - retry_after_seconds
+        - policy
+      properties:
+        job_id:
+          type: string
+          example: redact_job_123
+        request_id:
+          type: string
+          example: req_123
+        status:
+          type: string
+          enum:
+            - queued
+        retry_after_seconds:
+          type: integer
+          minimum: 1
+          example: 2
+        policy:
+          $ref: '#/components/schemas/RedactionPolicySummary'
+    RedactionJob:
+      type: object
+      additionalProperties: false
+      required:
+        - job_id
+        - request_id
+        - status
+        - policy
+        - created_at
+      properties:
+        job_id:
+          type: string
+          example: redact_job_123
+        request_id:
+          type: string
+          example: req_123
+        status:
+          $ref: '#/components/schemas/RedactionStatus'
+        policy:
+          $ref: '#/components/schemas/RedactionPolicySummary'
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-06-23T12:00:00Z'
+        input_type:
+          $ref: '#/components/schemas/InputType'
+        redaction_style:
+          $ref: '#/components/schemas/RedactionStyle'
+        retry_after_seconds:
+          type: integer
+          minimum: 1
+          description: 仅用于 queued 和 processing 状态。
+          example: 2
+        detected_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionCategory'
+        redaction_count:
+          type: integer
+          minimum: 0
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionWarning'
+        output_file:
+          $ref: '#/components/schemas/OutputFile'
+        error:
+          $ref: '#/components/schemas/Problem'
+    RedactionStatus:
+      type: string
+      enum:
+        - queued
+        - processing
+        - completed
+        - failed
+        - unsupported
+        - expired
+    InputType:
+      type: string
+      enum:
+        - text
+        - markdown
+        - docx
+        - pdf
+        - pptx
+    RedactionStyle:
+      type: string
+      enum:
+        - mask
+    OutputFile:
+      type: object
+      additionalProperties: false
+      required:
+        - filename
+        - mime_type
+        - size_bytes
+        - expires_at
+        - download_url
+      properties:
+        filename:
+          type: string
+          example: contract.redacted.pdf
+        mime_type:
+          type: string
+          example: application/pdf
+        size_bytes:
+          type: integer
+          minimum: 0
+          example: 245000
+        expires_at:
+          type: string
+          format: date-time
+          example: '2026-06-24T12:00:00Z'
+        download_url:
+          type: string
+          format: uri
+          description: 带签名 token 的下载 URL；使用时不需要 API Key，有效期与 expires_at 一致。
+          example: https://api.modeio.example/v1/redactions/redact_job_123/download?token=signed-download-token
+    RedactionWarning:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - severity
+      properties:
+        code:
+          type: string
+          example: UNVERIFIED_EMBEDDED_OBJECT
+        message:
+          type: string
+          example: 文档中包含无法验证的嵌入对象。
+        severity:
+          type: string
+          example: warning
+    Problem:
+      type: object
+      additionalProperties: true
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - code
+        - request_id
+        - retryable
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://docs.modeio.com/errors/validation-failed
+        title:
+          type: string
+          example: Validation failed
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+          example: 400
+        detail:
+          type: string
+          example: 请求参数不合法。
+        code:
+          type: string
+          example: VALIDATION_FAILED
+        request_id:
+          type: string
+          example: req_790
+        retryable:
+          type: boolean
+          example: false
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - code
+        - message
+      properties:
+        field:
+          type: string
+          example: input.kind
+        code:
+          type: string
+          example: REQUIRED
+        message:
+          type: string
+          example: input 是必填对象。

@@ -1,0 +1,11 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+
+.message {
+  color: var(--color-text-muted);
+}

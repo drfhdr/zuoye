@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if [ ! -f .env ]; then
+  echo "Missing .env. Run ./scripts/bootstrap first." >&2
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+if [ "${APP_ENV:-test}" = "live" ]; then
+  echo "Refusing to reset local data when APP_ENV=live." >&2
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is installed but the Docker daemon is not running." >&2
+  echo "Start Docker Desktop, then rerun ./scripts/reset-dev-data." >&2
+  exit 1
+fi
+
+docker compose up -d postgres minio
+docker compose run --rm minio-init
+
+docker compose exec -T postgres pg_isready \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" >/dev/null
+
+docker compose exec -T postgres psql \
+  -v ON_ERROR_STOP=1 \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" <<'SQL'
+DROP SCHEMA IF EXISTS app CASCADE;
+SQL
+
+npm run db:migrate
+
+docker compose run --rm --entrypoint /bin/sh minio-init -c '
+until mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; do
+  sleep 1
+done
+mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET" >/dev/null
+mc rm --recursive --force "local/$OBJECT_STORAGE_BUCKET/redactions/" >/dev/null 2>&1 || true
+'
+
+cat <<'MSG'
+Local dev data reset.
+
+Rebuilt:
+  app schema
+  tnt_dev
+  acct_dev
+  key_dev
+
+Cleared:
+  object storage redactions/ prefix
+MSG

@@ -1,0 +1,78 @@
+# Local notes
+TEMP_PAVED_ROAD_CHECKLIST.md
+
+# 项目级 agent skills 真身在 .agents/skills/ 并被追踪；以下是各工具的本地 symlink
+# 或个人本地 skills 空间，不进仓库。接入方式见 docs/delivery/local-dev.md。
+.claude/skills
+.cursor/skills
+.opencode/skills
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Node / TypeScript / Next.js
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+coverage/
+.nyc_output/
+.turbo/
+.vercel/
+test-results/
+playwright-report/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.python-version
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local services and generated runtime data
+.docker-data/
+.local-data/
+.tmp/
+tmp/
+*.sqlite
+*.sqlite3
+*.db
+
+# Dify adapter package artifacts
+*.difypkg
+
+# Terraform / IaC local state if infra is added later
+.terraform/
+*.tfstate
+*.tfstate.*

@@ -1,0 +1,26 @@
+identity:
+  name: redact_text
+  author: modeio
+  label:
+    en_US: Redact Text
+    zh_Hans: 文本脱敏
+description:
+  human:
+    en_US: Redact a text input through ModeIO.
+    zh_Hans: 通过 ModeIO 脱敏文本输入。
+  llm: Redact a text input through the ModeIO Redaction API.
+parameters:
+  - name: text
+    type: string
+    required: true
+    label:
+      en_US: Text
+      zh_Hans: 文本
+    human_description:
+      en_US: Text to redact.
+      zh_Hans: 需要脱敏的文本。
+    llm_description: Text to redact.
+    form: llm
+extra:
+  python:
+    source: tools/redact_text.py

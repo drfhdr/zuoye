@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.modeio.local/internal/redaction-job-work-item.schema.json",
+  "title": "RedactionJobWorkItem",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "job_id",
+    "request_id",
+    "account_id",
+    "tenant_id",
+    "api_key_id",
+    "input_source",
+    "input_type_hint",
+    "input_type",
+    "input_object_key",
+    "input_filename",
+    "input_size_bytes",
+    "effective_policy_json",
+    "request_metadata_json",
+    "redaction_style",
+    "attempt_count"
+  ],
+  "properties": {
+    "job_id": { "type": "string" },
+    "request_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "tenant_id": { "type": "string" },
+    "api_key_id": { "type": "string" },
+    "input_source": { "type": "string", "enum": ["text", "file"] },
+    "input_type_hint": { "type": ["string", "null"], "enum": ["text", "markdown", "docx", "pdf", "pptx", null] },
+    "input_type": { "type": ["string", "null"], "enum": ["text", "markdown", "docx", "pdf", "pptx", null] },
+    "input_object_key": { "type": "string" },
+    "input_filename": { "type": ["string", "null"] },
+    "input_size_bytes": { "type": "integer", "minimum": 0 },
+    "effective_policy_json": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "version", "enabled_categories", "custom_terms"],
+      "properties": {
+        "source": { "type": "string", "enum": ["request", "modeio_default"] },
+        "version": {
+          "type": "string",
+          "enum": ["request-v1", "modeio-default-pii-v1"]
+        },
+        "enabled_categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["email", "phone", "id_number", "bank_card"]
+          },
+          "uniqueItems": true
+        },
+        "custom_terms": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "request_metadata_json": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "external_id": { "type": "string", "maxLength": 255 },
+        "source": { "type": "string", "maxLength": 255 }
+      }
+    },
+    "redaction_style": { "type": "string", "enum": ["mask"] },
+    "attempt_count": { "type": "integer", "minimum": 1 }
+  }
+}

@@ -1,0 +1,71 @@
+.chart {
+  width: 100%;
+  position: relative;
+  display: block;
+  overflow: visible;
+}
+
+.barSlot {
+  position: absolute;
+  left: var(--bar-left);
+  bottom: 0;
+  width: var(--bar-width);
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bar,
+.barEmpty {
+  display: block;
+  width: 72%;
+  min-width: 1px;
+  height: var(--bar-height);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.bar {
+  background: var(--color-chart);
+}
+
+.barEmpty {
+  background: var(--color-border);
+}
+
+.tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-height) + var(--space-2));
+  z-index: var(--z-dropdown);
+  transform: translateX(-50%);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-panel);
+  color: var(--color-text-on-dark);
+  box-shadow: var(--shadow-overlay);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.barSlot:hover .tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
+.tooltipAlignStart .tooltip {
+  left: 0;
+  transform: none;
+}
+
+.tooltipAlignEnd .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}

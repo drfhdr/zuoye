@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.modeio.local/internal/redaction-engine-request.schema.json",
+  "title": "RedactionEngineRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "job_id",
+    "request_id",
+    "input_source",
+    "input_type",
+    "input_filename",
+    "input_size_bytes",
+    "effective_policy_json",
+    "redaction_style"
+  ],
+  "properties": {
+    "job_id": { "type": "string" },
+    "request_id": { "type": "string" },
+    "input_source": { "type": "string", "enum": ["text", "file"] },
+    "input_type": { "type": "string", "enum": ["text", "markdown", "docx", "pdf", "pptx"] },
+    "input_filename": { "type": ["string", "null"] },
+    "input_size_bytes": { "type": "integer", "minimum": 0 },
+    "effective_policy_json": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "version", "enabled_categories", "custom_terms"],
+      "properties": {
+        "source": { "type": "string", "enum": ["request", "modeio_default"] },
+        "version": { "type": "string", "enum": ["request-v1", "modeio-default-pii-v1"] },
+        "enabled_categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["email", "phone", "id_number", "bank_card"]
+          },
+          "uniqueItems": true
+        },
+        "custom_terms": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "redaction_style": { "type": "string", "enum": ["mask"] }
+  }
+}

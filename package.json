@@ -1,0 +1,51 @@
+{
+  "name": "modeio-api-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private ModeIO API platform monorepo.",
+  "scripts": {
+    "check": "npm run check:unfinished && npm run check:docs && npm run check:boundaries && npm run check:schemas && npm run lint:openapi && npm run typecheck && npm run test:node && npm run test:python && npm run check:web && npm run check:python && npm run check:secrets",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:unfinished": "if git grep -nE 'TBD|FIXME|PLACEHOLDER' -- '*.md' '*.ts' '*.tsx' '*.py' '*.mjs'; then exit 1; fi",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:schemas": "find packages/contracts/schemas -type f -name '*.json' -print0 | xargs -0 -n1 python3 -m json.tool >/dev/null",
+    "lint:openapi": "python3 scripts/check-openapi.py",
+    "typecheck": "tsc --noEmit",
+    "test:node": "node --import tsx --test \"apps/api/src/**/*.test.ts\" \"apps/web/src/**/*.test.ts\" \"apps/web/src/**/*.test.tsx\"",
+    "test:python": "PY=./.venv/bin/python; [ -x \"$PY\" ] || PY=python3; \"$PY\" -m pytest -q engines workers adapters/dify-redact/tests",
+    "check:python": "python3 scripts/check-python.py",
+    "check:secrets": "node scripts/check-no-secrets.mjs",
+    "db:migrate": "tsx apps/api/src/db/migrate.ts",
+    "api:dev": "tsx apps/api/src/index.ts",
+    "worker:dev": "PYTHONPATH=$PWD ./.venv/bin/python -m workers.redact.main",
+    "web:dev": "next dev apps/web --port 3000",
+    "web:build": "next build apps/web",
+    "check:web": "npm run web:build",
+    "dev:reset": "./scripts/reset-dev-data",
+    "dev:seed": "./scripts/seed-demo"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1075.0",
+    "@hono/node-server": "^2.0.6",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "better-auth": "^1.6.23",
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.12.27",
+    "next": "^16.2.9",
+    "postgres": "^3.4.9",
+    "react": "^19.2.7",
+    "react-day-picker": "^10.0.1",
+    "react-dom": "^19.2.7",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.1",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}

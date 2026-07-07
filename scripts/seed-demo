@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if [ ! -f .env ]; then
+  echo "Missing .env. Run ./scripts/bootstrap first." >&2
+  exit 1
+fi
+
+if [ ! -x ./.venv/bin/python ]; then
+  echo "Missing .venv. Run ./scripts/bootstrap first." >&2
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+if [ "${APP_ENV:-test}" = "live" ]; then
+  echo "Refusing to seed demo data when APP_ENV=live." >&2
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is installed but the Docker daemon is not running." >&2
+  echo "Start Docker Desktop, then rerun ./scripts/seed-demo." >&2
+  exit 1
+fi
+
+api_base="${API_PUBLIC_BASE_URL:-http://localhost:8787}"
+dev_api_key="${MODEIO_DEV_API_KEY:-mk_test_localdev_devsecret000000000000000000000000}"
+
+./scripts/reset-dev-data
+
+if ! curl -fsS "$api_base/health" >/dev/null 2>&1; then
+  echo "ModeIO API is not running at $api_base." >&2
+  echo "Run ./scripts/dev in another terminal, then rerun ./scripts/seed-demo." >&2
+  exit 1
+fi
+
+tmp_dir="$(mktemp -d)"
+cleanup() {
+  rm -rf "$tmp_dir"
+}
+trap cleanup EXIT INT TERM
+
+job_ids=()
+
+parse_job_id() {
+  RESPONSE="$1" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["RESPONSE"])["job_id"])
+PY
+}
+
+require_idempotency_key() {
+  local idempotency_key="${1:-}"
+  if [ -z "${idempotency_key//[[:space:]]/}" ]; then
+    echo "Create calls must provide Idempotency-Key." >&2
+    exit 1
+  fi
+}
+
+json_text_payload() {
+  INPUT_TEXT="$1" CONTENT_TYPE="${2:-text/plain}" POLICY_JSON="${3:-}" SOURCE="${4:-demo}" python3 - <<'PY'
+import json
+import os
+
+payload = {
+    "input": {
+        "kind": "text",
+        "text": os.environ["INPUT_TEXT"],
+        "content_type": os.environ["CONTENT_TYPE"],
+    },
+    "metadata": {
+        "source": os.environ["SOURCE"],
+    },
+}
+policy = os.environ.get("POLICY_JSON")
+if policy:
+    payload["policy"] = json.loads(policy)
+print(json.dumps(payload, separators=(",", ":")))
+PY
+}
+
+file_request_payload() {
+  INPUT_TYPE_HINT="$1" SOURCE="${2:-demo}" python3 - <<'PY'
+import json
+import os
+
+print(json.dumps({
+    "input": {
+        "kind": "file",
+        "type_hint": os.environ["INPUT_TYPE_HINT"],
+    },
+    "metadata": {
+        "source": os.environ["SOURCE"],
+    },
+}, separators=(",", ":")))
+PY
+}
+
+create_text_job() {
+  local idempotency_key="$1"
+  local content_type="$2"
+  local text_body="$3"
+  local policy_json="${4:-}"
+  local payload
+  local response
+
+  require_idempotency_key "$idempotency_key"
+  payload="$(json_text_payload "$text_body" "$content_type" "$policy_json")"
+  response="$(
+    curl -fsS \
+      -H "Authorization: Bearer ${dev_api_key}" \
+      -H "Idempotency-Key: ${idempotency_key}" \
+      -H "Content-Type: application/json" \
+      --data "$payload" \
+      "$api_base/v1/redactions"
+  )"
+
+  job_ids+=("$(parse_job_id "$response")")
+}
+
+create_file_job() {
+  local idempotency_key="$1"
+  local file_path="$2"
+  local filename="$3"
+  local mime_type="$4"
+  local type_hint="$5"
+  local request_json
+  local response
+
+  require_idempotency_key "$idempotency_key"
+  request_json="$(file_request_payload "$type_hint")"
+  response="$(
+    curl -fsS \
+      -H "Authorization: Bearer ${dev_api_key}" \
+      -H "Idempotency-Key: ${idempotency_key}" \
+      -F "request=${request_json};type=application/json" \
+      -F "file=@${file_path};filename=${filename};type=${mime_type}" \
+      "$api_base/v1/redactions"
+  )"
+
+  job_ids+=("$(parse_job_id "$response")")
+}
+
+create_text_job \
+  "demo-redaction-plain-text-v2" \
+  "text/plain" \
+  "Demo plain text note. Contact demo@example.com or 13800138000. Synthetic ID 11010519491231002X and card 4111111111111111 must be redacted."
+
+create_text_job \
+  "demo-redaction-markdown-v2" \
+  "text/markdown" \
+  $'# Demo Markdown\n\n| Field | Value |\n|---|---|\n| Email | markdown-owner@example.com |\n| Phone | 13800138001 |\n| ID | 11010519491231002X |\n| Card | 4111111111111111 |\n\n- Review before external sharing.'
+
+create_text_job \
+  "demo-redaction-custom-terms-v2" \
+  "text/plain" \
+  "Demo note with internal project codename Phoenix and contact phoenix@example.com." \
+  '{"enabled_categories":["email"],"custom_terms":["phoenix@example.com"]}'
+
+printf 'Demo upload note for ModeIO customer console. Contact demo-upload@example.com or 13800138002. Synthetic ID 11010519491231002X and card 4111111111111111 must be redacted.\n' > "$tmp_dir/demo-upload.txt"
+cp test-assets/redact-documents/docx/en/short.docx "$tmp_dir/demo-contract.docx"
+cp test-assets/redact-documents/pdf/en/short.pdf "$tmp_dir/demo-contract.pdf"
+cp test-assets/redact-documents/pptx/en/short.pptx "$tmp_dir/demo-deck.pptx"
+
+create_file_job \
+  "demo-redaction-file-upload-v2" \
+  "$tmp_dir/demo-upload.txt" \
+  "demo-upload.txt" \
+  "text/plain" \
+  "text"
+
+create_file_job \
+  "demo-redaction-docx-unsupported-v1" \
+  "$tmp_dir/demo-contract.docx" \
+  "demo-contract.docx" \
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document" \
+  "docx"
+
+create_file_job \
+  "demo-redaction-pdf-unsupported-v1" \
+  "$tmp_dir/demo-contract.pdf" \
+  "demo-contract.pdf" \
+  "application/pdf" \
+  "pdf"
+
+create_file_job \
+  "demo-redaction-pptx-unsupported-v1" \
+  "$tmp_dir/demo-deck.pptx" \
+  "demo-deck.pptx" \
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation" \
+  "pptx"
+
+create_text_job \
+  "demo-redaction-failed-v1" \
+  "text/plain" \
+  "Demo failed-state sample. Escalation contact: failed-demo@example.com."
+
+create_text_job \
+  "demo-redaction-expired-v1" \
+  "text/plain" \
+  "Demo expired-state sample. Archive owner: expired-demo@example.com."
+
+for idx in "${!job_ids[@]}"; do
+  job_id="${job_ids[$idx]}"
+  expected_status="completed"
+  case "$idx" in
+    4|5|6)
+      expected_status="unsupported"
+      ;;
+  esac
+  status=""
+  for _ in $(seq 1 80); do
+    job_response="$(
+      curl -fsS \
+        -H "Authorization: Bearer ${dev_api_key}" \
+        "$api_base/v1/redactions/${job_id}"
+    )"
+    status="$(
+      JOB_RESPONSE="$job_response" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["JOB_RESPONSE"])["status"])
+PY
+    )"
+    case "$status" in
+      "$expected_status")
+        break
+        ;;
+      completed|failed|unsupported|expired)
+        echo "Demo job $job_id reached $status; expected $expected_status." >&2
+        exit 1
+        ;;
+    esac
+    sleep 0.25
+  done
+
+  if [ "$status" != "$expected_status" ]; then
+    echo "Demo job $job_id did not reach $expected_status; last status: ${status:-unknown}." >&2
+    echo "Check that ./scripts/dev is still running and the worker is polling." >&2
+    exit 1
+  fi
+done
+
+failed_job_id="${job_ids[7]}"
+expired_job_id="${job_ids[8]}"
+
+# Dev-only 终态样本：job 经真实链路完成后，用 psql 补出 console 里看得到的 failed / expired 状态。
+# failed 的 error_json 形状来源：apps/api/src/platform/maintenance.ts 毒 job 路径；改那里时同步这里。
+docker compose exec -T postgres psql \
+  -v ON_ERROR_STOP=1 \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" >/dev/null <<SQL
+UPDATE app.redaction_job
+SET status = 'failed',
+    error_json = jsonb_build_object(
+      'type', 'https://docs.modeio.com/errors/redaction-failed',
+      'title', 'Redaction failed',
+      'status', 500,
+      'detail', '任务多次处理未完成，已停止重试。',
+      'code', 'REDACTION_FAILED',
+      'request_id', request_id,
+      'retryable', false
+    ),
+    output_object_key = NULL,
+    output_filename = NULL,
+    output_mime_type = NULL,
+    output_size_bytes = NULL,
+    output_expires_at = NULL,
+    detected_categories = '[]'::jsonb,
+    redaction_count = NULL,
+    updated_at = now()
+WHERE job_id = '${failed_job_id}';
+
+UPDATE app.usage_record SET status = 'failed' WHERE job_id = '${failed_job_id}';
+
+UPDATE app.redaction_job
+SET output_expires_at = now() - interval '1 hour'
+WHERE job_id = '${expired_job_id}';
+SQL
+
+# expired 走真实机制：等 ./scripts/dev 的维护循环（默认 30s 间隔）执行 completed -> expired。
+echo "Waiting for the maintenance loop to expire ${expired_job_id} (up to 45s)..."
+expired_status=""
+for _ in $(seq 1 180); do
+  expired_status="$(
+    JOB_RESPONSE="$(curl -fsS -H "Authorization: Bearer ${dev_api_key}" "$api_base/v1/redactions/${expired_job_id}")" python3 - <<'INNERPY'
+import json
+import os
+
+print(json.loads(os.environ["JOB_RESPONSE"])["status"])
+INNERPY
+  )"
+  if [ "$expired_status" = "expired" ]; then
+    break
+  fi
+  sleep 0.25
+done
+
+if [ "$expired_status" != "expired" ]; then
+  echo "Maintenance loop did not expire ${expired_job_id}; last status: ${expired_status:-unknown}." >&2
+  echo "Check that ./scripts/dev is still running (its API process owns the maintenance loop)." >&2
+  exit 1
+fi
+
+# 把 demo job 与 usage 事实按序号回拨 0-6 天，让用量图表一次 seed 就有多根柱。
+spread_sql=""
+for idx in "${!job_ids[@]}"; do
+  offset=$(( idx < 6 ? 6 - idx : 0 ))
+  spread_sql+="UPDATE app.redaction_job SET created_at = created_at - interval '${offset} days', updated_at = updated_at - interval '${offset} days', completed_at = completed_at - interval '${offset} days' WHERE job_id = '${job_ids[$idx]}';"
+  spread_sql+="UPDATE app.usage_record SET created_at = created_at - interval '${offset} days' WHERE job_id = '${job_ids[$idx]}';"
+done
+
+docker compose exec -T postgres psql \
+  -v ON_ERROR_STOP=1 \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" \
+  -c "$spread_sql" >/dev/null
+
+curl -fsS "$api_base/console/usage" >/dev/null
+curl -fsS "$api_base/console/usage/summary?days=7" >/dev/null
+curl -fsS -H "X-ModeIO-Dev-Staff: true" "$api_base/admin/redaction-jobs" >/dev/null
+
+cat <<MSG
+Demo data seeded: 9 jobs through the real ModeIO API
+(4 completed, 3 unsupported, 1 failed and 1 expired flipped dev-only, dates spread over the past week).
+
+Generated jobs:
+$(printf '  %s\n' "${job_ids[@]}")
+
+Open:
+  http://localhost:3000/console
+  http://localhost:3000/console/redaction-jobs
+  http://localhost:3000/console/usage
+  http://localhost:3000/admin
+MSG

@@ -1,0 +1,789 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if [ ! -f .env ]; then
+  echo "Missing .env. Run ./scripts/bootstrap first." >&2
+  exit 1
+fi
+
+if [ ! -x ./.venv/bin/python ]; then
+  echo "Missing .venv. Run ./scripts/bootstrap first." >&2
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is installed but the Docker daemon is not running." >&2
+  echo "Start Docker Desktop, then rerun ./scripts/smoke." >&2
+  exit 1
+fi
+
+# 静态检查由 `npm run check` 单独承担（本地收尾命令与 CI checks job）；smoke 只负责链路验证。
+./scripts/reset-dev-data
+
+docker compose exec -T postgres pg_isready \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" >/dev/null
+
+curl -fsS "${OBJECT_STORAGE_ENDPOINT:-http://localhost:9000}/minio/health/ready" >/dev/null
+
+cleanup() {
+  if [ -n "${smoke_tmp_dir:-}" ]; then
+    rm -rf "$smoke_tmp_dir"
+  fi
+  running_jobs="$(jobs -pr)"
+  if [ -n "$running_jobs" ]; then
+    # shellcheck disable=SC2086
+    kill $running_jobs >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    wait $running_jobs >/dev/null 2>&1 || true
+  fi
+  ./scripts/reset-dev-data >/tmp/modeio-api-smoke-reset.log 2>&1 || {
+    echo "Smoke cleanup reset failed. See /tmp/modeio-api-smoke-reset.log." >&2
+  }
+}
+trap cleanup EXIT INT TERM
+
+PYTHONPATH="$ROOT_DIR" ./.venv/bin/python -m workers.redact.main --poll-interval 0.25 &
+MAINTENANCE_INTERVAL_SECONDS=1 npm run api:dev >/tmp/modeio-api-smoke-api.log 2>&1 &
+
+api_base="${API_PUBLIC_BASE_URL:-http://localhost:8787}"
+dev_api_key="${MODEIO_DEV_API_KEY:-mk_test_localdev_devsecret000000000000000000000000}"
+smoke_tmp_dir="$(mktemp -d)"
+job_ids=()
+
+for _ in $(seq 1 60); do
+  if curl -fsS "$api_base/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.25
+done
+
+curl -fsS "$api_base/health" >/dev/null
+
+uuid_key() {
+  python3 - <<'PY'
+import uuid
+
+print(uuid.uuid4())
+PY
+}
+
+require_idempotency_key() {
+  local idempotency_key="${1:-}"
+  if [ -z "${idempotency_key//[[:space:]]/}" ]; then
+    echo "Create calls must provide Idempotency-Key." >&2
+    exit 1
+  fi
+}
+
+parse_job_id() {
+  RESPONSE="$1" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["RESPONSE"])["job_id"])
+PY
+}
+
+json_text_payload() {
+  INPUT_TEXT="$1" CONTENT_TYPE="${2:-text/plain}" POLICY_JSON="${3:-}" SOURCE="${4:-sdk}" python3 - <<'PY'
+import json
+import os
+
+payload = {
+    "input": {
+        "kind": "text",
+        "text": os.environ["INPUT_TEXT"],
+        "content_type": os.environ["CONTENT_TYPE"],
+    },
+    "metadata": {
+        "source": os.environ["SOURCE"],
+    },
+}
+policy = os.environ.get("POLICY_JSON")
+if policy:
+    payload["policy"] = json.loads(policy)
+print(json.dumps(payload, separators=(",", ":")))
+PY
+}
+
+file_request_payload() {
+  INPUT_TYPE_HINT="$1" SOURCE="${2:-smoke}" python3 - <<'PY'
+import json
+import os
+
+print(json.dumps({
+    "input": {
+        "kind": "file",
+        "type_hint": os.environ["INPUT_TYPE_HINT"],
+    },
+    "metadata": {
+        "source": os.environ["SOURCE"],
+    },
+}, separators=(",", ":")))
+PY
+}
+
+expect_status() {
+  local expected_status="$1"
+  local body_path="$2"
+  shift 2
+
+  local status
+  status="$(
+    curl -sS \
+      -o "$body_path" \
+      -w "%{http_code}" \
+      "$@"
+  )"
+
+  if [ "$status" != "$expected_status" ]; then
+    echo "Expected HTTP $expected_status, got $status." >&2
+    cat "$body_path" >&2
+    exit 1
+  fi
+}
+
+wait_for_completed() {
+  wait_for_status "$1" "completed"
+}
+
+wait_for_status() {
+  local wait_job_id="$1"
+  local expected_status="$2"
+  local status=""
+  for _ in $(seq 1 80); do
+    job_response="$(
+      curl -fsS \
+        -H "Authorization: Bearer ${dev_api_key}" \
+        "$api_base/v1/redactions/${wait_job_id}"
+    )"
+    status="$(
+      JOB_RESPONSE="$job_response" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["JOB_RESPONSE"])["status"])
+PY
+    )"
+    if [ "$status" = "$expected_status" ]; then
+      return 0
+    fi
+    case "$status" in
+      completed|failed|unsupported|expired)
+        echo "Redaction job $wait_job_id reached $status, expected $expected_status." >&2
+        return 1
+        ;;
+    esac
+    sleep 0.25
+  done
+
+  echo "Redaction job $wait_job_id did not reach $expected_status; last status: ${status:-unknown}" >&2
+  return 1
+}
+
+assert_contains() {
+  local haystack="$1"
+  local needle="$2"
+  local label="$3"
+
+  case "$haystack" in
+    *"$needle"*) ;;
+    *)
+      echo "$label did not contain expected token: $needle" >&2
+      exit 1
+      ;;
+  esac
+}
+
+assert_not_contains() {
+  local haystack="$1"
+  local needle="$2"
+  local label="$3"
+
+  case "$haystack" in
+    *"$needle"*)
+      echo "$label leaked sensitive value: $needle" >&2
+      exit 1
+      ;;
+  esac
+}
+
+assert_policy_summary() {
+  local response="$1"
+  local expected_source="$2"
+  local expected_custom_terms_count="$3"
+
+  RESPONSE="$response" EXPECTED_SOURCE="$expected_source" EXPECTED_CUSTOM_TERMS_COUNT="$expected_custom_terms_count" python3 - <<'PY'
+import json
+import os
+import sys
+
+body = json.loads(os.environ["RESPONSE"])
+policy = body.get("policy") or {}
+if policy.get("source") != os.environ["EXPECTED_SOURCE"]:
+    print("Unexpected policy source.", file=sys.stderr)
+    sys.exit(1)
+if policy.get("custom_terms_count") != int(os.environ["EXPECTED_CUSTOM_TERMS_COUNT"]):
+    print("Unexpected custom_terms_count.", file=sys.stderr)
+    sys.exit(1)
+if "custom_terms" in policy:
+    print("Policy summary leaked custom_terms.", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+create_file_redaction() {
+  local idempotency_key="$1"
+  local file_path="$2"
+  local filename="$3"
+  local mime_type="$4"
+  local type_hint="$5"
+  local request_json
+
+  require_idempotency_key "$idempotency_key"
+  request_json="$(file_request_payload "$type_hint")"
+
+  local response
+  response="$(
+    curl -fsS \
+      -H "Authorization: Bearer ${dev_api_key}" \
+      -H "Idempotency-Key: ${idempotency_key}" \
+      -F "request=${request_json};type=application/json" \
+      -F "file=@${file_path};filename=${filename};type=${mime_type}" \
+      "$api_base/v1/redactions"
+  )"
+
+  parse_job_id "$response"
+}
+
+idempotency_key="$(uuid_key)"
+require_idempotency_key "$idempotency_key"
+smoke_input="Please redact ada@example.com before sharing this note."
+smoke_payload="$(json_text_payload "$smoke_input")"
+
+create_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    -H "Idempotency-Key: ${idempotency_key}" \
+    -H "Content-Type: application/json" \
+    --data "$smoke_payload" \
+    "$api_base/v1/redactions"
+)"
+assert_policy_summary "$create_response" "modeio_default" "0"
+
+replay_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    -H "Idempotency-Key: ${idempotency_key}" \
+    -H "Content-Type: application/json" \
+    --data "$smoke_payload" \
+    "$api_base/v1/redactions"
+)"
+
+job_id="$(parse_job_id "$create_response")"
+job_ids+=("$job_id")
+
+REPLAY_RESPONSE="$replay_response" JOB_ID="$job_id" python3 - <<'PY'
+import json
+import os
+import sys
+
+replay_job_id = json.loads(os.environ["REPLAY_RESPONSE"])["job_id"]
+if replay_job_id != os.environ["JOB_ID"]:
+    print("Idempotency replay returned a different job_id.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+conflict_body="$(mktemp)"
+conflict_payload="$(json_text_payload "Please redact grace@example.com before sharing this note.")"
+expect_status "409" "$conflict_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: ${idempotency_key}" \
+  -H "Content-Type: application/json" \
+  --data "$conflict_payload" \
+  "$api_base/v1/redactions"
+
+CONFLICT_BODY_PATH="$conflict_body" python3 - <<'PY'
+import json
+import os
+import sys
+
+with open(os.environ["CONFLICT_BODY_PATH"], encoding="utf-8") as handle:
+    body = json.load(handle)
+
+if body.get("code") != "IDEMPOTENCY_KEY_REUSED":
+    print("Idempotency conflict returned the wrong code.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+# metadata 不参与指纹：同 key、同输入、不同 metadata.source 必须 replay 同一个 job。
+metadata_replay_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    -H "Idempotency-Key: ${idempotency_key}" \
+    -H "Content-Type: application/json" \
+    --data "$(json_text_payload "$smoke_input" "text/plain" "" "different-source")" \
+    "$api_base/v1/redactions"
+)"
+
+METADATA_REPLAY_RESPONSE="$metadata_replay_response" JOB_ID="$job_id" python3 - <<'PY'
+import json
+import os
+import sys
+
+replay_job_id = json.loads(os.environ["METADATA_REPLAY_RESPONSE"])["job_id"]
+if replay_job_id != os.environ["JOB_ID"]:
+    print("Metadata-only replay created a different job.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+explicit_input="Project Phoenix contact phoenix@example.com."
+explicit_policy='{"enabled_categories":["email"],"custom_terms":["phoenix@example.com"]}'
+explicit_idempotency_key="$(uuid_key)"
+require_idempotency_key "$explicit_idempotency_key"
+explicit_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    -H "Idempotency-Key: ${explicit_idempotency_key}" \
+    -H "Content-Type: application/json" \
+    --data "$(json_text_payload "$explicit_input" "text/plain" "$explicit_policy")" \
+    "$api_base/v1/redactions"
+)"
+assert_policy_summary "$explicit_response" "request" "1"
+explicit_job_id="$(parse_job_id "$explicit_response")"
+job_ids+=("$explicit_job_id")
+
+negative_body="$(mktemp)"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Content-Type: application/json" \
+  --data "$(json_text_payload "Missing idempotency key should fail.")" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: short" \
+  -H "Content-Type: application/json" \
+  --data "$(json_text_payload "Short idempotency key should fail.")" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -F "unsupported_field=not a canonical multipart request" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -F "file=@${BASH_SOURCE[0]};filename=smoke.txt;type=text/plain" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -F "request=$(file_request_payload text);type=application/json" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -H "Content-Type: application/json" \
+  --data '{"input":{"kind":"text","text":"hello","unexpected":true}}' \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -H "Content-Type: application/json" \
+  --data '{"input":{"kind":"text","text":"hello","content_type":123}}' \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -F 'request={"input":{"kind":"file","type_hint":"text","unexpected":true}};type=application/json' \
+  -F "file=@${BASH_SOURCE[0]};filename=smoke.txt;type=text/plain" \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -H "Content-Type: application/json" \
+  --data '{"input":{"kind":"file"}}' \
+  "$api_base/v1/redactions"
+
+expect_status "400" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -H "Idempotency-Key: $(uuid_key)" \
+  -H "Content-Type: application/json" \
+  --data '{"input":{"kind":"text","text":"hello"},"policy":{"enabled_categories":["ssn"]}}' \
+  "$api_base/v1/redactions"
+
+wait_for_completed "$job_id"
+wait_for_completed "$explicit_job_id"
+
+downloaded="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    "$api_base/v1/redactions/${job_id}/download"
+)"
+
+assert_not_contains "$downloaded" "ada@example.com" "Bearer download"
+assert_contains "$downloaded" "[REDACTED:email]" "Bearer download"
+
+explicit_downloaded="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    "$api_base/v1/redactions/${explicit_job_id}/download"
+)"
+assert_not_contains "$explicit_downloaded" "phoenix@example.com" "Explicit policy download"
+assert_contains "$explicit_downloaded" "[REDACTED:custom_term]" "Explicit policy download"
+
+# 签名 download_url：不带 Authorization 也能在窗口内下载；篡改 token 拒绝。
+job_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    "$api_base/v1/redactions/${job_id}"
+)"
+download_url="$(
+  JOB_RESPONSE="$job_response" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["JOB_RESPONSE"])["output_file"]["download_url"])
+PY
+)"
+
+case "$download_url" in
+  *"token="*) ;;
+  *)
+    echo "download_url is missing the signed token." >&2
+    exit 1
+    ;;
+esac
+
+signed_download="$(curl -fsS "$download_url")"
+assert_not_contains "$signed_download" "ada@example.com" "Signed download_url"
+assert_contains "$signed_download" "[REDACTED:email]" "Signed download_url"
+
+expect_status "401" "$negative_body" "${download_url}tampered"
+
+# 真实 fixture：文档管线接入前必须 fail closed，不能 completed 返回未脱敏文件。
+cp test-assets/redact-documents/docx/en/short.docx "$smoke_tmp_dir/smoke.docx"
+cp test-assets/redact-documents/pdf/en/short.pdf "$smoke_tmp_dir/smoke.pdf"
+cp test-assets/redact-documents/pptx/en/short.pptx "$smoke_tmp_dir/smoke.pptx"
+
+for document_type in docx pdf pptx; do
+  case "$document_type" in
+    docx)
+      mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      ;;
+    pdf)
+      mime_type="application/pdf"
+      ;;
+    pptx)
+      mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      ;;
+  esac
+
+  document_job_id="$(
+    create_file_redaction \
+      "smoke-redaction-${document_type}-unsupported-v1" \
+      "$smoke_tmp_dir/smoke.${document_type}" \
+      "smoke.${document_type}" \
+      "$mime_type" \
+      "$document_type"
+  )"
+  job_ids+=("$document_job_id")
+  wait_for_status "$document_job_id" "unsupported"
+
+  document_response="$(
+    curl -fsS \
+      -H "Authorization: Bearer ${dev_api_key}" \
+      "$api_base/v1/redactions/${document_job_id}"
+  )"
+  DOCUMENT_RESPONSE="$document_response" DOCUMENT_TYPE="$document_type" python3 - <<'PY'
+import json
+import os
+import sys
+
+body = json.loads(os.environ["DOCUMENT_RESPONSE"])
+if body.get("status") != "unsupported":
+    print(f"{os.environ['DOCUMENT_TYPE']} did not return unsupported.", file=sys.stderr)
+    sys.exit(1)
+if body.get("output_file") is not None:
+    print(f"{os.environ['DOCUMENT_TYPE']} returned output_file for unsupported job.", file=sys.stderr)
+    sys.exit(1)
+error = body.get("error") or {}
+if error.get("code") != "UNSUPPORTED_FILE":
+    print(f"{os.environ['DOCUMENT_TYPE']} returned wrong error code.", file=sys.stderr)
+    sys.exit(1)
+PY
+done
+
+# 维护循环：把首个 job 的输出强制过期，等循环执行 completed -> expired 转换。
+docker compose exec -T postgres psql \
+  -v ON_ERROR_STOP=1 \
+  -U "${POSTGRES_USER:-modeio}" \
+  -d "${POSTGRES_DB:-modeio}" \
+  -c "UPDATE app.redaction_job SET output_expires_at = now() - interval '1 hour' WHERE job_id = '${job_id}';" >/dev/null
+
+expired_status=""
+for _ in $(seq 1 40); do
+  expired_response="$(
+    curl -fsS \
+      -H "Authorization: Bearer ${dev_api_key}" \
+      "$api_base/v1/redactions/${job_id}"
+  )"
+  expired_status="$(
+    JOB_RESPONSE="$expired_response" python3 - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["JOB_RESPONSE"])["status"])
+PY
+  )"
+  if [ "$expired_status" = "expired" ]; then
+    break
+  fi
+  sleep 0.25
+done
+
+if [ "$expired_status" != "expired" ]; then
+  echo "Maintenance loop did not expire the job; last status: ${expired_status:-unknown}." >&2
+  exit 1
+fi
+
+expect_status "410" "$negative_body" \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  "$api_base/v1/redactions/${job_id}/download"
+
+auth_cookie_jar="$smoke_tmp_dir/auth-cookies.txt"
+auth_email="smoke-$(uuid_key)@example.com"
+auth_password="ModeIO-smoke-password-123"
+auth_signup_body="$smoke_tmp_dir/auth-signup.json"
+auth_admin_body="$smoke_tmp_dir/auth-admin.json"
+
+auth_preflight_headers="$smoke_tmp_dir/auth-preflight-headers.txt"
+curl -fsS -o /dev/null -D "$auth_preflight_headers" \
+  -X OPTIONS \
+  -H "Origin: http://localhost:3000" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type" \
+  "$api_base/auth/sign-in/email"
+
+if ! grep -qi "^access-control-allow-origin: http://localhost:3000" "$auth_preflight_headers" \
+  || ! grep -qi "^access-control-allow-credentials: true" "$auth_preflight_headers"; then
+  echo "Auth preflight did not return CORS headers for a trusted local web origin." >&2
+  exit 1
+fi
+
+auth_signup_payload="$(
+  AUTH_EMAIL="$auth_email" AUTH_PASSWORD="$auth_password" python3 - <<'PY'
+import json
+import os
+
+print(json.dumps({
+    "name": "Smoke User",
+    "email": os.environ["AUTH_EMAIL"],
+    "password": os.environ["AUTH_PASSWORD"],
+}, separators=(",", ":")))
+PY
+)"
+
+expect_status "200" "$auth_signup_body" \
+  -c "$auth_cookie_jar" \
+  -b "$auth_cookie_jar" \
+  -H "Content-Type: application/json" \
+  -d "$auth_signup_payload" \
+  "$api_base/auth/sign-up/email"
+
+if ! grep -q . "$auth_cookie_jar"; then
+  echo "Auth sign-up did not write a session cookie." >&2
+  exit 1
+fi
+
+real_console_overview="$(
+  curl -fsS \
+    -b "$auth_cookie_jar" \
+    "$api_base/console/overview"
+)"
+
+REAL_CONSOLE_OVERVIEW="$real_console_overview" python3 - <<'PY'
+import json
+import os
+import sys
+
+body = json.loads(os.environ["REAL_CONSOLE_OVERVIEW"])
+account_id = body.get("account", {}).get("account_id")
+credits = body.get("balance", {}).get("credits")
+if account_id == "acct_dev" or not account_id:
+    print("Authenticated console overview did not return the registered account.", file=sys.stderr)
+    sys.exit(1)
+if credits != 0:
+    print("New authenticated account should start with 0 credits.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+auth_signin_cookie_jar="$smoke_tmp_dir/auth-signin-cookies.txt"
+auth_signin_body="$smoke_tmp_dir/auth-signin.json"
+
+auth_signin_payload="$(
+  AUTH_EMAIL="$auth_email" AUTH_PASSWORD="$auth_password" python3 - <<'PY'
+import json
+import os
+
+print(json.dumps({
+    "email": os.environ["AUTH_EMAIL"],
+    "password": os.environ["AUTH_PASSWORD"],
+}, separators=(",", ":")))
+PY
+)"
+
+expect_status "200" "$auth_signin_body" \
+  -c "$auth_signin_cookie_jar" \
+  -H "Content-Type: application/json" \
+  -d "$auth_signin_payload" \
+  "$api_base/auth/sign-in/email"
+
+if ! grep -q . "$auth_signin_cookie_jar"; then
+  echo "Auth sign-in did not write a session cookie." >&2
+  exit 1
+fi
+
+signin_console_overview="$(
+  curl -fsS \
+    -b "$auth_signin_cookie_jar" \
+    "$api_base/console/overview"
+)"
+
+SIGNIN_CONSOLE_OVERVIEW="$signin_console_overview" REAL_CONSOLE_OVERVIEW="$real_console_overview" python3 - <<'PY'
+import json
+import os
+import sys
+
+signin_account = json.loads(os.environ["SIGNIN_CONSOLE_OVERVIEW"]).get("account", {}).get("account_id")
+signup_account = json.loads(os.environ["REAL_CONSOLE_OVERVIEW"]).get("account", {}).get("account_id")
+if not signin_account or signin_account != signup_account:
+    print("Sign-in session did not resolve to the registered account.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+dev_console_overview="$(curl -fsS "$api_base/console/overview")"
+
+DEV_CONSOLE_OVERVIEW="$dev_console_overview" python3 - <<'PY'
+import json
+import os
+import sys
+
+account_id = json.loads(os.environ["DEV_CONSOLE_OVERVIEW"]).get("account", {}).get("account_id")
+if account_id != "acct_dev":
+    print("Local console fallback without cookie did not return acct_dev.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+expect_status "403" "$auth_admin_body" \
+  -b "$auth_cookie_jar" \
+  "$api_base/admin/overview"
+
+./scripts/grant-staff "$auth_email" >/dev/null
+
+curl -fsS \
+  -b "$auth_cookie_jar" \
+  "$api_base/admin/overview" >/dev/null
+
+console_usage="$(
+  curl -fsS "$api_base/console/usage"
+)"
+
+CONSOLE_USAGE="$console_usage" JOB_IDS="$(printf '%s\n' "${job_ids[@]}")" python3 - <<'PY'
+import json
+import os
+import sys
+
+items = json.loads(os.environ["CONSOLE_USAGE"])["items"]
+expected_ids = set(os.environ["JOB_IDS"].splitlines())
+matches = [item for item in items if item.get("job_id") in expected_ids]
+if {item.get("job_id") for item in matches} != expected_ids:
+    print("Console usage did not contain every smoke job.", file=sys.stderr)
+    sys.exit(1)
+if any(item.get("status") not in {"completed", "unsupported"} for item in matches):
+    print("Console usage recorded a wrong smoke job status.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+console_jobs="$(
+  curl -fsS "$api_base/console/redaction-jobs"
+)"
+
+CONSOLE_JOBS="$console_jobs" JOB_IDS="$(printf '%s\n' "${job_ids[@]}")" python3 - <<'PY'
+import json
+import os
+import sys
+
+items = json.loads(os.environ["CONSOLE_JOBS"])["items"]
+expected_ids = set(os.environ["JOB_IDS"].splitlines())
+found_ids = {item.get("job_id") for item in items if item.get("job_id") in expected_ids}
+if found_ids != expected_ids:
+    print("Console redaction jobs did not include every smoke job.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+admin_jobs="$(
+  curl -fsS \
+    -H "X-ModeIO-Dev-Staff: true" \
+    "$api_base/admin/redaction-jobs"
+)"
+
+ADMIN_JOBS="$admin_jobs" JOB_IDS="$(printf '%s\n' "${job_ids[@]}")" python3 - <<'PY'
+import json
+import os
+import sys
+
+items = json.loads(os.environ["ADMIN_JOBS"])["items"]
+expected_ids = set(os.environ["JOB_IDS"].splitlines())
+found_ids = {item.get("job_id") for item in items if item.get("job_id") in expected_ids}
+if found_ids != expected_ids:
+    print("Admin redaction jobs did not include every smoke job.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+console_ledger="$(
+  curl -fsS "$api_base/console/ledger"
+)"
+
+CONSOLE_LEDGER="$console_ledger" JOB_ID="$job_id" python3 - <<'PY'
+import json
+import os
+import sys
+
+items = json.loads(os.environ["CONSOLE_LEDGER"])["items"]
+for item in items:
+    if item.get("source_id") == os.environ["JOB_ID"] or item.get("entry_type") == "usage_charge":
+        print("Console ledger contains a usage charge for the usage-only smoke job.", file=sys.stderr)
+        sys.exit(1)
+
+bootstrap = [
+    item
+    for item in items
+    if item.get("entry_type") == "manual_grant"
+    and item.get("source_id") == "dev-bootstrap"
+    and item.get("balance_after") == 100000
+]
+if not bootstrap:
+    print("Console ledger is missing the dev-bootstrap manual grant entry.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+echo "Smoke passed: auth preflight CORS/sign-up/sign-in/session guard/staff grant, canonical Redaction API create, idempotency (incl. metadata replay), worker redaction completion, bearer and signed-token download, document unsupported handling, maintenance-loop expiry, usage-only settlement, and customer console/internal admin visibility work."

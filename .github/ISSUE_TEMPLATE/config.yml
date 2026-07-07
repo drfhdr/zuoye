@@ -1,0 +1,2 @@
+# 禁用空白 Issue：任务一律走任务表单建卡。
+blank_issues_enabled: false

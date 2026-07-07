@@ -1,0 +1,8 @@
+.inline {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+  background: var(--color-bg-code-inline);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}

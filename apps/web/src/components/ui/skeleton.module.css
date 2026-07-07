@@ -1,0 +1,38 @@
+.stack {
+  display: grid;
+  gap: var(--space-5);
+  max-width: var(--content-max-width);
+}
+
+.title,
+.line,
+.block {
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-md);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.title {
+  height: var(--leading-display);
+  width: 240px;
+}
+
+.line {
+  height: var(--leading-md);
+  width: 420px;
+  max-width: 80%;
+}
+
+.block {
+  height: 220px;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}

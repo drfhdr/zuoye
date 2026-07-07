@@ -1,0 +1,43 @@
+name: 开发任务
+description: 建一张可认领的开发任务卡
+labels: ["task"]
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景与目标
+      placeholder: |
+        现状：console 任务列表超过 100 条后看不到更早的任务。
+        完成后的行为：列表底部可以继续加载，直到最早一条。
+        实现思路：列表接口改为游标分页，页面按钮请求下一页。
+        技术依据：见 docs/contracts/console-api.md 分页一节。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 范围
+      placeholder: packages/contracts/openapi.internal.yaml、apps/api/src/console/
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: 非目标
+      placeholder: 不做搜索；不做每页条数选择。
+    validations:
+      required: true
+  - type: textarea
+    id: sync
+    attributes:
+      label: 同步义务
+      description: 见 docs/change-routing.md 变更归属表。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      placeholder: npm run check 全绿；列表底部能加载更多；响应含 next_cursor。
+    validations:
+      required: true

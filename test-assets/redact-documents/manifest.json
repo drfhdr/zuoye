@@ -1,0 +1,269 @@
+{
+  "description": "Committed synthetic Redact document fixture set. Document bodies intentionally read like normal business documents.",
+  "root": "test-assets/redact-documents",
+  "formats": [
+    "txt",
+    "markdown",
+    "docx",
+    "pdf",
+    "pptx"
+  ],
+  "languages": [
+    "en",
+    "zh"
+  ],
+  "lengths": [
+    "short",
+    "medium",
+    "long"
+  ],
+  "asset_count": 30,
+  "length_targets": {
+    "short": {
+      "pdf_pages": 1,
+      "docx_pages": 1,
+      "pptx_slides": 3,
+      "text_profile": "one-page business note with summary, decision context, routing details, and actions",
+      "density_profile": "single complete note; dense enough to exercise extraction without repeating sections"
+    },
+    "medium": {
+      "pdf_pages": 2,
+      "docx_pages": 2,
+      "pptx_slides": 5,
+      "text_profile": "two-page working memo with approval context, timeline, controls, decision notes, and routing details",
+      "density_profile": "two distinct memo sections; each rendered page contains unique narrative plus table or checklist content"
+    },
+    "long": {
+      "pdf_pages": "4-5",
+      "docx_pages": "4-5",
+      "pptx_slides": 8,
+      "text_profile": "four-page compact review packet with executive summary, timeline, contract/payment analysis, action matrix, and appendix routing",
+      "density_profile": "continuous business packet; no repeated page template or copied filler paragraphs"
+    }
+  },
+  "density_expectations": {
+    "pdf_docx_body_coverage": "Each rendered page should have readable dense body coverage after excluding header and footer bands.",
+    "content_continuity": "Medium and long assets should read as continuous business records with distinct sections; they should not reuse a repeated page template.",
+    "sensitive_value_distribution": "Every rendered PDF/DOCX page and every PPTX slide or speaker note should contain at least one expected sensitive value.",
+    "pptx_slide_content": "Every slide should contain visible narrative plus table or checklist content and non-empty speaker notes."
+  },
+  "format_structure": {
+    "txt": [
+      "plain UTF-8 text",
+      "business sections",
+      "routing details"
+    ],
+    "markdown": [
+      "headings",
+      "tables",
+      "mailto links",
+      "code fences"
+    ],
+    "docx": [
+      "body text",
+      "tables",
+      "headers",
+      "footers",
+      "core metadata"
+    ],
+    "pdf": [
+      "text layer",
+      "tables",
+      "document metadata"
+    ],
+    "pptx": [
+      "slide text",
+      "tables",
+      "speaker notes",
+      "core metadata"
+    ]
+  },
+  "assets": [
+    {
+      "id": "en_short",
+      "scenario": "vendor access approval note",
+      "language": "en",
+      "length": "short",
+      "files": {
+        "txt": "txt/en/short.txt",
+        "markdown": "markdown/en/short.md",
+        "docx": "docx/en/short.docx",
+        "pdf": "pdf/en/short.pdf",
+        "pptx": "pptx/en/short.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "mara.ellison@northstar-office.co",
+        "phone": "+1 415 555 0138",
+        "id_number": "P458-209-77",
+        "bank_or_account": "4888 7100 2468 1357",
+        "address": "742 Market Street, Suite 810, San Francisco, CA 94103",
+        "organization": "Northstar Office Systems",
+        "person": "Mara Ellison",
+        "case_id": "ACC-2026-0417",
+        "custom_term": "Project Lantern"
+      },
+      "expected_rendering": {
+        "pdf_pages": 1,
+        "docx_pages": 1,
+        "pptx_slides": 3,
+        "text_profile": "one-page business note with summary, decision context, routing details, and actions",
+        "density_profile": "single complete note; dense enough to exercise extraction without repeating sections"
+      }
+    },
+    {
+      "id": "en_medium",
+      "scenario": "employee benefits and payroll update",
+      "language": "en",
+      "length": "medium",
+      "files": {
+        "txt": "txt/en/medium.txt",
+        "markdown": "markdown/en/medium.md",
+        "docx": "docx/en/medium.docx",
+        "pdf": "pdf/en/medium.pdf",
+        "pptx": "pptx/en/medium.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "daniel.harper@clearpath-benefits.co",
+        "phone": "+1 312 555 0184",
+        "id_number": "274-38-6195",
+        "bank_or_account": "First Prairie Bank 0831-4409-7721",
+        "address": "1180 West Fulton Market, Chicago, IL 60607",
+        "organization": "Clearpath Benefits Group",
+        "person": "Daniel Harper",
+        "case_id": "PAY-2026-1182",
+        "custom_term": "Meridian Payroll Freeze"
+      },
+      "expected_rendering": {
+        "pdf_pages": 2,
+        "docx_pages": 2,
+        "pptx_slides": 5,
+        "text_profile": "two-page working memo with approval context, timeline, controls, decision notes, and routing details",
+        "density_profile": "two distinct memo sections; each rendered page contains unique narrative plus table or checklist content"
+      }
+    },
+    {
+      "id": "en_long",
+      "scenario": "customer incident and contract review memo",
+      "language": "en",
+      "length": "long",
+      "files": {
+        "txt": "txt/en/long.txt",
+        "markdown": "markdown/en/long.md",
+        "docx": "docx/en/long.docx",
+        "pdf": "pdf/en/long.pdf",
+        "pptx": "pptx/en/long.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "priya.nair@asterridge-health.co",
+        "phone": "+44 20 7946 0831",
+        "id_number": "UK7782049",
+        "bank_or_account": "GB29 NWBK 6016 1331 9268 19",
+        "address": "4 Beech Court, Reading RG1 8LS",
+        "organization": "Aster Ridge Health",
+        "person": "Priya Nair",
+        "case_id": "INC-2026-0774",
+        "custom_term": "North Channel Review"
+      },
+      "expected_rendering": {
+        "pdf_pages": "4-5",
+        "docx_pages": "4-5",
+        "pptx_slides": 8,
+        "text_profile": "four-page compact review packet with executive summary, timeline, contract/payment analysis, action matrix, and appendix routing",
+        "density_profile": "continuous business packet; no repeated page template or copied filler paragraphs"
+      }
+    },
+    {
+      "id": "zh_short",
+      "scenario": "供应商账户变更通知",
+      "language": "zh",
+      "length": "short",
+      "files": {
+        "txt": "txt/zh/short.txt",
+        "markdown": "markdown/zh/short.md",
+        "docx": "docx/zh/short.docx",
+        "pdf": "pdf/zh/short.pdf",
+        "pptx": "pptx/zh/short.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "yuqing.zhou@qinglan-office.cn",
+        "phone": "+86 138 2046 7319",
+        "id_number": "110101199309174268",
+        "bank_or_account": "6222 0200 7713 4496",
+        "address": "上海市静安区江宁路218号1206室",
+        "organization": "青岚办公科技有限公司",
+        "person": "周雨晴",
+        "case_id": "SUP-2026-0326",
+        "custom_term": "海棠权限"
+      },
+      "expected_rendering": {
+        "pdf_pages": 1,
+        "docx_pages": 1,
+        "pptx_slides": 3,
+        "text_profile": "one-page business note with summary, decision context, routing details, and actions",
+        "density_profile": "single complete note; dense enough to exercise extraction without repeating sections"
+      }
+    },
+    {
+      "id": "zh_medium",
+      "scenario": "员工入职与薪酬审批记录",
+      "language": "zh",
+      "length": "medium",
+      "files": {
+        "txt": "txt/zh/medium.txt",
+        "markdown": "markdown/zh/medium.md",
+        "docx": "docx/zh/medium.docx",
+        "pdf": "pdf/zh/medium.pdf",
+        "pptx": "pptx/zh/medium.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "jianing.lin@huayuan-people.cn",
+        "phone": "+86 156 0824 6197",
+        "id_number": "440106199102213847",
+        "bank_or_account": "招商银行 6214 8302 6009 1182",
+        "address": "广州市天河区林和西路89号A座1803室",
+        "organization": "华远人力服务有限公司",
+        "person": "林嘉宁",
+        "case_id": "HR-2026-0519",
+        "custom_term": "梧桐薪资锁定"
+      },
+      "expected_rendering": {
+        "pdf_pages": 2,
+        "docx_pages": 2,
+        "pptx_slides": 5,
+        "text_profile": "two-page working memo with approval context, timeline, controls, decision notes, and routing details",
+        "density_profile": "two distinct memo sections; each rendered page contains unique narrative plus table or checklist content"
+      }
+    },
+    {
+      "id": "zh_long",
+      "scenario": "客户项目风险复盘与付款跟进",
+      "language": "zh",
+      "length": "long",
+      "files": {
+        "txt": "txt/zh/long.txt",
+        "markdown": "markdown/zh/long.md",
+        "docx": "docx/zh/long.docx",
+        "pdf": "pdf/zh/long.pdf",
+        "pptx": "pptx/zh/long.pptx"
+      },
+      "expected_sensitive_values": {
+        "email": "mingche.zhao@beichenzhizao.cn",
+        "phone": "+86 139 6712 8045",
+        "id_number": "330102198811284512",
+        "bank_or_account": "中国银行 6217 8504 2209 3376",
+        "address": "杭州市滨江区江南大道3888号15层",
+        "organization": "北辰智造集团",
+        "person": "赵明澈",
+        "case_id": "RISK-2026-0908",
+        "custom_term": "星桥复盘"
+      },
+      "expected_rendering": {
+        "pdf_pages": "4-5",
+        "docx_pages": "4-5",
+        "pptx_slides": 8,
+        "text_profile": "four-page compact review packet with executive summary, timeline, contract/payment analysis, action matrix, and appendix routing",
+        "density_profile": "continuous business packet; no repeated page template or copied filler paragraphs"
+      }
+    }
+  ]
+}
