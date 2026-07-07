@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK_DIRS = ["apps", "engines", "adapters", "scripts", "workers"]
-VENV_PYTHON = ROOT / ".venv/bin/python"
+VENV_PYTHON_CANDIDATES = (ROOT / ".venv/Scripts/python.exe", ROOT / ".venv/bin/python")
 SKIP_DIR_NAMES = {".git", ".idea", ".pytest_cache", ".venv", "__pycache__", "node_modules", "venv"}
 # Adapter 是薄客户端（invariants.md 第 1/2 条）：import 白名单 = stdlib + 以下第三方 + adapter 内部模块。
 ADAPTER_IMPORT_ALLOWLIST = {"requests", "dify_plugin"}
@@ -127,15 +127,24 @@ def check_engine_contract() -> bool:
     return True
 
 
+def find_venv_python() -> Path | None:
+    for candidate in VENV_PYTHON_CANDIDATES:
+        if candidate.exists():
+            return candidate
+    return None
+
+
 def main() -> int:
-    if VENV_PYTHON.exists() and Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
-        os.execv(str(VENV_PYTHON), [str(VENV_PYTHON), str(Path(__file__).resolve())])
+    venv_python = find_venv_python()
+    if venv_python is not None and Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
+        os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve())])
 
     ok = True
     for name in CHECK_DIRS:
         path = ROOT / name
         if path.exists():
             ok = all(compileall.compile_file(str(file_path), quiet=1) for file_path in iter_python_files(path)) and ok
+
     ok = check_dify_idempotency_headers() and ok
     ok = check_adapter_boundaries() and ok
     ok = check_engine_contract() and ok

@@ -99,9 +99,19 @@ def test_unknown_input_type_is_rejected() -> None:
         run_redaction(make_request(input_type="doc"))
 
 
-@pytest.mark.parametrize("input_type", ["docx", "pdf", "pptx"])
+@pytest.mark.parametrize("input_type", ["docx", "pptx"])
 def test_documents_return_unsupported_without_output(input_type: str) -> None:
     result = run_redaction(make_request(input_bytes=b"document bytes", input_type=input_type))
+
+    assert result.status == "unsupported"
+    assert result.output_bytes is None
+    assert result.output_metadata is None
+    assert result.error is not None
+    assert result.error["code"] == "UNSUPPORTED_FILE"
+
+
+def test_invalid_pdf_returns_unsupported_without_output() -> None:
+    result = run_redaction(make_request(input_bytes=b"not a pdf", input_type="pdf"))
 
     assert result.status == "unsupported"
     assert result.output_bytes is None

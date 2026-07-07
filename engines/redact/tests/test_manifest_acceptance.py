@@ -5,7 +5,7 @@
 和自定义词条对应的 expected sensitive values 不再出现在输出的可提取文本中
 （精确匹配 + 空白归一化匹配）。
 
-文本和 Markdown 用例随规则引擎启用。DOCX/PDF/PPTX 在对应管线接入前
+文本、Markdown 和 PDF 用例随对应管线启用。DOCX/PPTX 在对应管线接入前
 断言 `unsupported`，避免 completed 状态返回未脱敏文档。
 """
 
@@ -19,6 +19,7 @@ import pytest
 
 from engines.redact.contract import RedactionEngineRequest
 from engines.redact.detectors.rules import detect_rule_spans
+from engines.redact.pipelines.pdf import extract_pdf_text_and_metadata
 from engines.redact.redact import run_redaction
 from engines.redact.types import TextSegment
 
@@ -33,8 +34,8 @@ FORMAT_INPUT_TYPES = {
     "pdf": "pdf",
     "pptx": "pptx",
 }
-ENABLED_FORMATS = {"txt", "markdown"}
-UNSUPPORTED_FORMATS = {"docx", "pdf", "pptx"}
+ENABLED_FORMATS = {"txt", "markdown", "pdf"}
+UNSUPPORTED_FORMATS = {"docx", "pptx"}
 
 CASES = [
     pytest.param(asset, fixture_format, id=f"{asset['id']}-{fixture_format}")
@@ -48,6 +49,11 @@ UNSUPPORTED_CASES = [
     for fixture_format in UNSUPPORTED_FORMATS
 ]
 
+UNSUPPORTED_ASSET_CASES = [
+    pytest.param(asset, id=asset["id"])
+    for asset in MANIFEST.get("unsupported_assets", [])
+]
+
 
 def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text)
@@ -56,6 +62,9 @@ def normalize(text: str) -> str:
 def extract_text(input_type: str, output_bytes: bytes) -> str:
     if input_type in {"text", "markdown"}:
         return output_bytes.decode("utf-8")
+    if input_type == "pdf":
+        extracted = extract_pdf_text_and_metadata(output_bytes)
+        return extracted.combined_text
     raise AssertionError(f"Unsupported extraction in manifest text suite: {input_type}")
 
 
@@ -103,7 +112,7 @@ def test_expected_sensitive_values_removed(asset, fixture_format) -> None:
     custom_term = expected_values.get("custom_term")
 
     input_bytes = fixture_path.read_bytes()
-    input_text = input_bytes.decode("utf-8")
+    input_text = extract_text(input_type, input_bytes)
     custom_terms = (
         [custom_term]
         if custom_term_exact_match_covers_normalized_occurrences(input_text, custom_term)
@@ -151,6 +160,38 @@ def test_document_formats_return_unsupported(asset, fixture_format) -> None:
         RedactionEngineRequest(
             job_id=f"redact_job_{asset['id']}_{fixture_format}",
             request_id=f"req_{asset['id']}_{fixture_format}",
+            input_source="file",
+            input_type=input_type,
+            input_filename=fixture_path.name,
+            input_size_bytes=len(input_bytes),
+            effective_policy_json={
+                "source": "request",
+                "version": "request-v1",
+                "enabled_categories": ["email", "phone", "id_number", "bank_card"],
+                "custom_terms": [],
+            },
+            redaction_style="mask",
+            input_bytes=input_bytes,
+        )
+    )
+
+    assert result.status == "unsupported"
+    assert result.output_bytes is None
+    assert result.output_metadata is None
+    assert result.error is not None
+    assert result.error["code"] == "UNSUPPORTED_FILE"
+
+
+@pytest.mark.parametrize("asset", UNSUPPORTED_ASSET_CASES)
+def test_declared_unsupported_assets_return_unsupported(asset) -> None:
+    input_type = FORMAT_INPUT_TYPES[asset["format"]]
+    fixture_path = FIXTURE_ROOT / asset["file"]
+    input_bytes = fixture_path.read_bytes()
+
+    result = run_redaction(
+        RedactionEngineRequest(
+            job_id=f"redact_job_{asset['id']}",
+            request_id=f"req_{asset['id']}",
             input_source="file",
             input_type=input_type,
             input_filename=fixture_path.name,

@@ -138,7 +138,7 @@ PDF 脱敏要求：
 - PDF 元数据不能包含已命中且应脱敏的原始值。
 - 版式保留失败时，安全优先于版式。
 
-PDF 可以走真实 redaction 操作，也可以重建页面内容。具体库和实现方式在工具选型时定。无论使用哪种方式，输出后验证必须通过。
+PDF 管线使用 `pypdf` 6.x 解析、提取文本、读取/写入文档信息字典并生成输出 PDF。`pypdf` 的包元数据标记 `License-Expression: BSD-3-Clause`，符合当前分支的宽松许可依赖要求。PyMuPDF 可提供真实 PDF redaction 操作，但其开源许可为 AGPL，商业使用需要商业授权；本分支不引入 PyMuPDF。当前实现从可提取文本和可读元数据重建 PDF 页面，不复制原始 page content stream；版式保留低于安全验证优先级。
 
 PDF 输出验证：
 
@@ -243,7 +243,7 @@ mask 实现必须满足：
 需要按实现进度另行补充的 failure/unsupported 样本：
 
 - DOCX unsupported：批注、修订记录、嵌入对象。
-- PDF unsupported：扫描版、纯图片、无文字层。
+- PDF unsupported：扫描版、纯图片、无文字层；当前提交包含 `pdf/unsupported/no-text.pdf`。
 - 验证失败样本：输出后仍可提取原始敏感值。
 
 测试样本不得包含真实客户数据。

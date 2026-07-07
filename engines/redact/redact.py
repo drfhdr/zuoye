@@ -10,13 +10,14 @@ from engines.redact.contract import (
     validate_engine_request,
     validate_engine_result,
 )
+from engines.redact.pipelines.pdf import extract_pdf_segments, run_pdf_pipeline
 from engines.redact.pipelines.text import extract_text_segment, run_text_pipeline
 from engines.redact.types import EffectiveRedactionPolicy, RedactionSpan, TextSegment
 from engines.redact.verify import RedactionVerificationError
 
 
 TEXT_INPUT_TYPES = {"text", "markdown"}
-UNSUPPORTED_DOCUMENT_TYPES = {"docx", "pdf", "pptx"}
+UNSUPPORTED_DOCUMENT_TYPES = {"docx", "pptx"}
 
 
 def run_redaction(request: RedactionEngineRequest) -> RedactionEngineResult:
@@ -45,14 +46,19 @@ def run_redaction(request: RedactionEngineRequest) -> RedactionEngineResult:
             )
         )
 
-    if request.input_type not in TEXT_INPUT_TYPES:
+    if request.input_type not in TEXT_INPUT_TYPES | {"pdf"}:
         raise RuntimeError(f"Unsupported Redact input_type after schema validation: {request.input_type}")
 
     policy = EffectiveRedactionPolicy.from_json(request.effective_policy_json)
     try:
-        segment = extract_text_segment(request.input_bytes, request.input_type)
-        spans = _detect_spans([segment], policy)
-        pipeline_result = run_text_pipeline(request.input_bytes, request.input_type, spans)
+        if request.input_type == "pdf":
+            segments = extract_pdf_segments(request.input_bytes)
+            spans = _detect_spans(segments, policy)
+            pipeline_result = run_pdf_pipeline(request.input_bytes, spans)
+        else:
+            segment = extract_text_segment(request.input_bytes, request.input_type)
+            spans = _detect_spans([segment], policy)
+            pipeline_result = run_text_pipeline(request.input_bytes, request.input_type, spans)
     except (UnicodeDecodeError, ValueError) as exc:
         return _validated_result(
             RedactionEngineResult(

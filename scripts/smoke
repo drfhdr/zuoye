@@ -479,18 +479,51 @@ assert_contains "$signed_download" "[REDACTED:email]" "Signed download_url"
 
 expect_status "401" "$negative_body" "${download_url}tampered"
 
-# 真实 fixture：文档管线接入前必须 fail closed，不能 completed 返回未脱敏文件。
+# 真实 fixture：PDF 带文字层管线必须完成并通过重新抽取验证；未接入的文档格式继续 fail closed。
 cp test-assets/redact-documents/docx/en/short.docx "$smoke_tmp_dir/smoke.docx"
 cp test-assets/redact-documents/pdf/en/short.pdf "$smoke_tmp_dir/smoke.pdf"
 cp test-assets/redact-documents/pptx/en/short.pptx "$smoke_tmp_dir/smoke.pptx"
 
-for document_type in docx pdf pptx; do
+pdf_job_id="$(
+  create_file_redaction \
+    "smoke-redaction-pdf-v2" \
+    "$smoke_tmp_dir/smoke.pdf" \
+    "smoke.pdf" \
+    "application/pdf" \
+    "pdf"
+)"
+job_ids+=("$pdf_job_id")
+wait_for_completed "$pdf_job_id"
+
+pdf_download_path="$smoke_tmp_dir/smoke-redacted.pdf"
+curl -fsS \
+  -H "Authorization: Bearer ${dev_api_key}" \
+  -o "$pdf_download_path" \
+  "$api_base/v1/redactions/${pdf_job_id}/download"
+
+PDF_DOWNLOAD_PATH="$pdf_download_path" ./.venv/bin/python - <<'PY'
+from pathlib import Path
+import os
+import sys
+
+from pypdf import PdfReader
+
+reader = PdfReader(str(Path(os.environ["PDF_DOWNLOAD_PATH"])))
+text = "\n".join(page.extract_text() or "" for page in reader.pages)
+metadata = "\n".join(str(value) for value in (reader.metadata or {}).values() if value)
+combined = f"{text}\n{metadata}"
+if "mara.ellison@northstar-office.co" in combined:
+    print("PDF smoke output leaked the source email in extracted text or metadata.", file=sys.stderr)
+    sys.exit(1)
+if "[REDACTED:email]" not in combined:
+    print("PDF smoke output did not contain the expected email mask token.", file=sys.stderr)
+    sys.exit(1)
+PY
+
+for document_type in docx pptx; do
   case "$document_type" in
     docx)
       mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      ;;
-    pdf)
-      mime_type="application/pdf"
       ;;
     pptx)
       mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -786,4 +819,4 @@ if not bootstrap:
     sys.exit(1)
 PY
 
-echo "Smoke passed: auth preflight CORS/sign-up/sign-in/session guard/staff grant, canonical Redaction API create, idempotency (incl. metadata replay), worker redaction completion, bearer and signed-token download, document unsupported handling, maintenance-loop expiry, usage-only settlement, and customer console/internal admin visibility work."
+echo "Smoke passed: auth preflight CORS/sign-up/sign-in/session guard/staff grant, canonical Redaction API create, idempotency (incl. metadata replay), worker redaction completion, bearer and signed-token download, PDF redaction verification, unsupported document handling, maintenance-loop expiry, usage-only settlement, and customer console/internal admin visibility work."

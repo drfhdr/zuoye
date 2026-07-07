@@ -18,6 +18,15 @@
     "long"
   ],
   "asset_count": 30,
+  "unsupported_asset_count": 1,
+  "unsupported_assets": [
+    {
+      "id": "pdf_no_text",
+      "format": "pdf",
+      "file": "pdf/unsupported/no-text.pdf",
+      "reason": "no_extractable_text_layer"
+    }
+  ],
   "length_targets": {
     "short": {
       "pdf_pages": 1,

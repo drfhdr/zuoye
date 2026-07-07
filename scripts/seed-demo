@@ -186,7 +186,7 @@ create_file_job \
   "docx"
 
 create_file_job \
-  "demo-redaction-pdf-unsupported-v1" \
+  "demo-redaction-pdf-v2" \
   "$tmp_dir/demo-contract.pdf" \
   "demo-contract.pdf" \
   "application/pdf" \
@@ -213,7 +213,7 @@ for idx in "${!job_ids[@]}"; do
   job_id="${job_ids[$idx]}"
   expected_status="completed"
   case "$idx" in
-    4|5|6)
+    4|6)
       expected_status="unsupported"
       ;;
   esac
@@ -332,7 +332,7 @@ curl -fsS -H "X-ModeIO-Dev-Staff: true" "$api_base/admin/redaction-jobs" >/dev/n
 
 cat <<MSG
 Demo data seeded: 9 jobs through the real ModeIO API
-(4 completed, 3 unsupported, 1 failed and 1 expired flipped dev-only, dates spread over the past week).
+(5 completed, 2 unsupported, 1 failed and 1 expired flipped dev-only, dates spread over the past week).
 
 Generated jobs:
 $(printf '  %s\n' "${job_ids[@]}")
