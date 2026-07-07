@@ -7,7 +7,7 @@
 - 格式：`.txt`、`.md`、`.docx`、带文字层 `.pdf`、`.pptx`。
 - 语言：英文和中文。
 - 长度：short、medium、long。
-- 文档资产总数：30。
+- 支持格式正向资产总数：30；unsupported 资产 5 个。
 
 ## 长度和密度目标
 
@@ -30,10 +30,12 @@ test-assets/redact-documents/
   docx/{en,zh}/{short,medium,long}.docx
   pdf/{en,zh}/{short,medium,long}.pdf
   pptx/{en,zh}/{short,medium,long}.pptx
+  unsupported/docx/{comments,revision,embedded-object}.docx
+  unsupported/pptx/{embedded-object,chart}.pptx
 ```
 
 ## 预期敏感值
 
-`manifest.json` 记录每个场景、文件路径、预期敏感值、长度目标、密度预期和格式结构。新增抽取或脱敏验证时，以该文件为事实源。
+`manifest.json` 记录每个场景、文件路径、预期敏感值、长度目标、密度预期、格式结构和 unsupported 资产原因。新增抽取或脱敏验证时，以该文件为事实源。
 
 测试资产包含虚构邮箱、手机号、身份引用、支付引用、地址、人物、组织、内部 case ID 和自定义敏感词。不得把它们当作真实客户、支付、供应商、凭证或生产日志数据。

@@ -5,15 +5,18 @@
 和自定义词条对应的 expected sensitive values 不再出现在输出的可提取文本中
 （精确匹配 + 空白归一化匹配）。
 
-文本和 Markdown 用例随规则引擎启用。DOCX/PDF/PPTX 在对应管线接入前
+文本、Markdown、DOCX 和 PPTX 用例随规则引擎与 OOXML 管线启用。PDF 在管线接入前
 断言 `unsupported`，避免 completed 状态返回未脱敏文档。
 """
 
 from __future__ import annotations
 
+from io import BytesIO
 import json
 import re
 from pathlib import Path
+import xml.etree.ElementTree as ET
+import zipfile
 
 import pytest
 
@@ -33,8 +36,8 @@ FORMAT_INPUT_TYPES = {
     "pdf": "pdf",
     "pptx": "pptx",
 }
-ENABLED_FORMATS = {"txt", "markdown"}
-UNSUPPORTED_FORMATS = {"docx", "pdf", "pptx"}
+ENABLED_FORMATS = {"txt", "markdown", "docx", "pptx"}
+UNSUPPORTED_FORMATS = {"pdf"}
 
 CASES = [
     pytest.param(asset, fixture_format, id=f"{asset['id']}-{fixture_format}")
@@ -56,7 +59,31 @@ def normalize(text: str) -> str:
 def extract_text(input_type: str, output_bytes: bytes) -> str:
     if input_type in {"text", "markdown"}:
         return output_bytes.decode("utf-8")
+    if input_type == "docx":
+        return extract_ooxml_text(
+            output_bytes,
+            prefixes=("word/document.xml", "word/header", "word/footer", "docProps/"),
+        )
+    if input_type == "pptx":
+        return extract_ooxml_text(
+            output_bytes,
+            prefixes=("ppt/slides/", "ppt/notesSlides/", "docProps/"),
+        )
     raise AssertionError(f"Unsupported extraction in manifest text suite: {input_type}")
+
+
+def extract_ooxml_text(output_bytes: bytes, prefixes: tuple[str, ...]) -> str:
+    chunks: list[str] = []
+    with zipfile.ZipFile(BytesIO(output_bytes)) as archive:
+        for name in archive.namelist():
+            if name.endswith("/") or not name.endswith(".xml"):
+                continue
+            if not any(name.startswith(prefix) for prefix in prefixes):
+                continue
+            data = archive.read(name)
+            chunks.append(data.decode("utf-8"))
+            chunks.append("".join(ET.fromstring(data).itertext()))
+    return "\n".join(chunks)
 
 
 def custom_term_exact_match_covers_normalized_occurrences(text: str, term: str | None) -> bool:
@@ -103,7 +130,7 @@ def test_expected_sensitive_values_removed(asset, fixture_format) -> None:
     custom_term = expected_values.get("custom_term")
 
     input_bytes = fixture_path.read_bytes()
-    input_text = input_bytes.decode("utf-8")
+    input_text = extract_text(input_type, input_bytes)
     custom_terms = (
         [custom_term]
         if custom_term_exact_match_covers_normalized_occurrences(input_text, custom_term)

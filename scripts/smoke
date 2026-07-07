@@ -217,6 +217,62 @@ assert_not_contains() {
   esac
 }
 
+assert_zip_contains() {
+  assert_zip_text_presence "$1" "$2" "$3" "present"
+}
+
+assert_zip_not_contains() {
+  assert_zip_text_presence "$1" "$2" "$3" "absent"
+}
+
+assert_zip_text_presence() {
+  local zip_path="$1"
+  local needle="$2"
+  local label="$3"
+  local expectation="$4"
+
+  ZIP_PATH="$zip_path" NEEDLE="$needle" LABEL="$label" EXPECTATION="$expectation" python3 - <<'PY'
+import os
+import re
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+
+zip_path = os.environ["ZIP_PATH"]
+needle = os.environ["NEEDLE"]
+label = os.environ["LABEL"]
+expectation = os.environ["EXPECTATION"]
+
+def normalize(value: str) -> str:
+    return re.sub(r"\s+", " ", value)
+
+found = False
+with zipfile.ZipFile(zip_path) as archive:
+    for name in archive.namelist():
+        if name.endswith("/"):
+            continue
+        data = archive.read(name)
+        if needle.encode("utf-8") in data:
+            found = True
+        if name.endswith((".xml", ".rels")):
+            decoded = data.decode("utf-8", errors="replace")
+            try:
+                extracted = "".join(ET.fromstring(data).itertext())
+            except ET.ParseError:
+                extracted = ""
+            combined = f"{decoded}\n{extracted}"
+            if needle in combined or normalize(needle) in normalize(combined):
+                found = True
+
+if expectation == "present" and not found:
+    print(f"{label} did not contain expected token: {needle}", file=sys.stderr)
+    sys.exit(1)
+if expectation == "absent" and found:
+    print(f"{label} leaked sensitive value: {needle}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 assert_policy_summary() {
   local response="$1"
   local expected_source="$2"
@@ -479,18 +535,15 @@ assert_contains "$signed_download" "[REDACTED:email]" "Signed download_url"
 
 expect_status "401" "$negative_body" "${download_url}tampered"
 
-# 真实 fixture：文档管线接入前必须 fail closed，不能 completed 返回未脱敏文件。
+# 真实 fixture：DOCX/PPTX 安全管线应 completed 且下载包不含已识别邮箱；PDF 在管线接入前仍 fail closed。
 cp test-assets/redact-documents/docx/en/short.docx "$smoke_tmp_dir/smoke.docx"
 cp test-assets/redact-documents/pdf/en/short.pdf "$smoke_tmp_dir/smoke.pdf"
 cp test-assets/redact-documents/pptx/en/short.pptx "$smoke_tmp_dir/smoke.pptx"
 
-for document_type in docx pdf pptx; do
+for document_type in docx pptx; do
   case "$document_type" in
     docx)
       mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      ;;
-    pdf)
-      mime_type="application/pdf"
       ;;
     pptx)
       mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -499,21 +552,41 @@ for document_type in docx pdf pptx; do
 
   document_job_id="$(
     create_file_redaction \
-      "smoke-redaction-${document_type}-unsupported-v1" \
+      "smoke-redaction-${document_type}-completed-v1" \
       "$smoke_tmp_dir/smoke.${document_type}" \
       "smoke.${document_type}" \
       "$mime_type" \
       "$document_type"
   )"
   job_ids+=("$document_job_id")
-  wait_for_status "$document_job_id" "unsupported"
+  wait_for_completed "$document_job_id"
 
-  document_response="$(
-    curl -fsS \
-      -H "Authorization: Bearer ${dev_api_key}" \
-      "$api_base/v1/redactions/${document_job_id}"
-  )"
-  DOCUMENT_RESPONSE="$document_response" DOCUMENT_TYPE="$document_type" python3 - <<'PY'
+  redacted_document="$smoke_tmp_dir/redacted.${document_type}"
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    "$api_base/v1/redactions/${document_job_id}/download" \
+    -o "$redacted_document"
+  assert_zip_not_contains "$redacted_document" "mara.ellison@northstar-office.co" "${document_type} download"
+  assert_zip_contains "$redacted_document" "[REDACTED:email]" "${document_type} download"
+done
+
+pdf_job_id="$(
+  create_file_redaction \
+    "smoke-redaction-pdf-unsupported-v1" \
+    "$smoke_tmp_dir/smoke.pdf" \
+    "smoke.pdf" \
+    "application/pdf" \
+    "pdf"
+)"
+job_ids+=("$pdf_job_id")
+wait_for_status "$pdf_job_id" "unsupported"
+
+pdf_response="$(
+  curl -fsS \
+    -H "Authorization: Bearer ${dev_api_key}" \
+    "$api_base/v1/redactions/${pdf_job_id}"
+)"
+DOCUMENT_RESPONSE="$pdf_response" DOCUMENT_TYPE="pdf" python3 - <<'PY'
 import json
 import os
 import sys
@@ -530,7 +603,6 @@ if error.get("code") != "UNSUPPORTED_FILE":
     print(f"{os.environ['DOCUMENT_TYPE']} returned wrong error code.", file=sys.stderr)
     sys.exit(1)
 PY
-done
 
 # 维护循环：把首个 job 的输出强制过期，等循环执行 completed -> expired 转换。
 docker compose exec -T postgres psql \
@@ -786,4 +858,4 @@ if not bootstrap:
     sys.exit(1)
 PY
 
-echo "Smoke passed: auth preflight CORS/sign-up/sign-in/session guard/staff grant, canonical Redaction API create, idempotency (incl. metadata replay), worker redaction completion, bearer and signed-token download, document unsupported handling, maintenance-loop expiry, usage-only settlement, and customer console/internal admin visibility work."
+echo "Smoke passed: auth preflight CORS/sign-up/sign-in/session guard/staff grant, canonical Redaction API create, idempotency (incl. metadata replay), worker redaction completion, bearer and signed-token download, DOCX/PPTX document redaction, PDF unsupported handling, maintenance-loop expiry, usage-only settlement, and customer console/internal admin visibility work."

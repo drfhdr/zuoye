@@ -179,7 +179,7 @@ create_file_job \
   "text"
 
 create_file_job \
-  "demo-redaction-docx-unsupported-v1" \
+  "demo-redaction-docx-completed-v1" \
   "$tmp_dir/demo-contract.docx" \
   "demo-contract.docx" \
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document" \
@@ -193,7 +193,7 @@ create_file_job \
   "pdf"
 
 create_file_job \
-  "demo-redaction-pptx-unsupported-v1" \
+  "demo-redaction-pptx-completed-v1" \
   "$tmp_dir/demo-deck.pptx" \
   "demo-deck.pptx" \
   "application/vnd.openxmlformats-officedocument.presentationml.presentation" \
@@ -213,7 +213,7 @@ for idx in "${!job_ids[@]}"; do
   job_id="${job_ids[$idx]}"
   expected_status="completed"
   case "$idx" in
-    4|5|6)
+    5)
       expected_status="unsupported"
       ;;
   esac
@@ -332,7 +332,7 @@ curl -fsS -H "X-ModeIO-Dev-Staff: true" "$api_base/admin/redaction-jobs" >/dev/n
 
 cat <<MSG
 Demo data seeded: 9 jobs through the real ModeIO API
-(4 completed, 3 unsupported, 1 failed and 1 expired flipped dev-only, dates spread over the past week).
+(6 completed, 1 unsupported, 1 failed and 1 expired flipped dev-only, dates spread over the past week).
 
 Generated jobs:
 $(printf '  %s\n' "${job_ids[@]}")

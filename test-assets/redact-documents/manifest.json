@@ -18,6 +18,7 @@
     "long"
   ],
   "asset_count": 30,
+  "unsupported_asset_count": 5,
   "length_targets": {
     "short": {
       "pdf_pages": 1,
@@ -264,6 +265,38 @@
         "text_profile": "four-page compact review packet with executive summary, timeline, contract/payment analysis, action matrix, and appendix routing",
         "density_profile": "continuous business packet; no repeated page template or copied filler paragraphs"
       }
+    }
+  ],
+  "unsupported_assets": [
+    {
+      "id": "docx_comments",
+      "format": "docx",
+      "file": "unsupported/docx/comments.docx",
+      "reason": "contains DOCX comments"
+    },
+    {
+      "id": "docx_revision",
+      "format": "docx",
+      "file": "unsupported/docx/revision.docx",
+      "reason": "contains DOCX revision markup"
+    },
+    {
+      "id": "docx_embedded_object",
+      "format": "docx",
+      "file": "unsupported/docx/embedded-object.docx",
+      "reason": "contains DOCX embedded object"
+    },
+    {
+      "id": "pptx_embedded_object",
+      "format": "pptx",
+      "file": "unsupported/pptx/embedded-object.pptx",
+      "reason": "contains PPTX embedded object"
+    },
+    {
+      "id": "pptx_unsafe_chart",
+      "format": "pptx",
+      "file": "unsupported/pptx/chart.pptx",
+      "reason": "contains PPTX chart part outside supported extraction scope"
     }
   ]
 }

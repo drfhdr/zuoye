@@ -24,7 +24,7 @@
 | 维护循环 | 已落地 | 每轮 settle -> expire -> 毒 job 判定 -> 幂等记录清理；单 job 读保留即时结算。 | `apps/api/src/platform/maintenance.ts`、`./scripts/smoke` |
 | Redact worker | 已落地 | SKIP LOCKED 领取、attempt 上限、internal schema 校验、读写对象存储、写终态、best-effort 删输入。 | `workers/redact/main.py` |
 | Worker-engine 契约 | 已落地 | engine request/result schema + Python wrapper；原始 bytes 走进程内参数，不进 JSON schema。 | `engines/redact/contract.py`、`packages/contracts/schemas/internal/` |
-| Redact engine | 部分接通 | 文本/Markdown 规则引擎已接入：email、phone、中国居民身份证号、银行卡号和 `custom_terms` 生成不可逆 mask，并做输出后验证。DOCX/PDF/PPTX 在对应安全管线接入前返回 `unsupported`，不返回未脱敏文件。 | `engines/redact/redact.py`、`engines/redact/detectors/`、`engines/redact/masking.py`、`engines/redact/verify.py`、`engines/redact/pipelines/text.py`、`engines/redact/tests/test_manifest_acceptance.py` |
+| Redact engine | 部分接通 | 文本/Markdown 规则引擎已接入：email、phone、中国居民身份证号、银行卡号和 `custom_terms` 生成不可逆 mask，并做输出后验证。DOCX/PPTX 安全管线已接入正文、表格、页眉页脚或备注、属性的 OOXML 回写和 ZIP/XML 泄漏验证；DOCX 批注、修订记录、嵌入对象和 PPTX 嵌入/图表等高风险结构返回 `unsupported`。PDF 在安全管线接入前返回 `unsupported`，不返回未脱敏文件。 | `engines/redact/redact.py`、`engines/redact/detectors/`、`engines/redact/masking.py`、`engines/redact/verify.py`、`engines/redact/pipelines/text.py`、`engines/redact/pipelines/docx.py`、`engines/redact/pipelines/pptx.py`、`engines/redact/pipelines/ooxml.py`、`engines/redact/tests/test_manifest_acceptance.py`、`engines/redact/tests/test_ooxml_pipelines.py` |
 | Console/Admin read API 与 API Key 管理 | 已落地 | 纯读列表和详情、Redaction job 列表 cursor pagination、console/admin usage 按日聚合 summary、usage/ledger 日期范围筛选、admin 行带 account 归属投影、console API Key create/disable。 | `apps/api/src/console/routes.ts`、`apps/api/src/admin/routes.ts` |
 | Session 认证 | 已落地 | Better Auth 挂载 `/auth/*`；console/admin guard 优先真实 session，本地无 session 时回退 dev session；Web 登录页未落地。 | `apps/api/src/auth/modeio-auth.ts`、`apps/api/src/auth/session-guard.ts`、`./scripts/smoke` |
 | Web 客户控制台 / 内部管理后台 | 部分接通 | 第一版产品骨架：15 个中文页面（概览指标卡与 console/admin 用量柱状图、任务列表/详情/下载、用量、账本、接入引导、admin 全域视图），usage/ledger 提供日期范围选择器，API Key 创建/停用经 Server Action；登录页、支付、试跑未落地。 | `apps/web/` |
@@ -40,7 +40,7 @@
 直接 API 或 adapter 请求
   -> apps/api 创建 Postgres job 和 input object
   -> workers/redact 领取 job
-  -> engines/redact 对文本/Markdown 执行规则检测、mask 和输出验证；未接入的文档格式返回 unsupported
+  -> engines/redact 对文本/Markdown/DOCX/PPTX 执行规则检测、mask 和输出验证；未接入的 PDF 返回 unsupported
   -> worker 写 output object 或 terminal error，best-effort 删除 input object
   -> apps/api 维护循环做 usage-only settlement、completed 过期转 expired
   -> apps/api 提供 status/download（Bearer 或签名 token），单 job 读即时结算
